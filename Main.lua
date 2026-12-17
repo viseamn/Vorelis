@@ -625,7 +625,7 @@ vorelis.Dim = vorelis:Create("Frame", {
 })
 vorelis:Create("UICorner", {
 	Parent = vorelis.Dim.Instance,
-	CornerRadius = UDim.new(0, 15)
+	CornerRadius = UDim.new(0, 20)
 })
 vorelis.SetDim = function(self, enabled)
 	vorelis.DimCount = math.max(0, vorelis.DimCount + (enabled and 1 or -1))
@@ -834,7 +834,19 @@ vorelis:Connect(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize")
 	updateScale()
 end)
 
+local cornerRadius = {
+	[3] = 5,
+	[4] = 6,
+	[5] = 8,
+	[6] = 10,
+	[8] = 12,
+	[10] = 14,
+	[15] = 20
+}
+
 local function addCorner(wrapper, radius)
+	radius = cornerRadius[radius] or radius
+
 	vorelis:Create("UICorner", {
 		Parent = wrapper.Instance,
 		CornerRadius = radius and UDim.new(0, radius) or UDim.new(1, 0)
@@ -1398,7 +1410,7 @@ local function createOptionList(getAnchor, zIndex, getOutsideAnchor)
 	local topJoin = createFrame({
 		Parent = list.Frame.Instance,
 		Visible = false,
-		Size = UDim2.new(1, 0, 0, 6),
+		Size = UDim2.new(1, 0, 0, 10),
 		Color = "Element",
 		Z = layer
 	})
@@ -3706,8 +3718,8 @@ vorelis.Dropdown = function(self, options)
 	local bottomJoin = createFrame({
 		Parent = box.Instance,
 		Visible = false,
-		Pos = UDim2.new(0, 0, 1, -6),
-		Size = UDim2.new(1, 0, 0, 6),
+		Pos = UDim2.new(0, 0, 1, -10),
+		Size = UDim2.new(1, 0, 0, 10),
 		Color = "Element",
 		Z = ZIndex + 1
 	})
@@ -4184,8 +4196,8 @@ vorelis.Window = function(self, options)
 	})
 	items.HolderPatch = createFrame({
 		Parent = items.TabsHolder.Instance,
-		Pos = UDim2.new(1, -15, 0, 0),
-		Size = UDim2.new(0, 15, 1, 0),
+		Pos = UDim2.new(1, -20, 0, 0),
+		Size = UDim2.new(0, 20, 1, 0),
 		Transparency = 1,
 		Color = "Sidebar",
 		Z = 2
@@ -5878,8 +5890,8 @@ vorelis.Window = function(self, options)
 			Transparency = 1,
 			Pos = UDim2.fromOffset(8, tabY),
 			Size = UDim2.new(1, -16, 0, 34),
-			Color = "Text",
-			Round = 10,
+			Color = "Element",
+			Round = 8,
 			Z = 3
 		})
 
@@ -5919,7 +5931,7 @@ vorelis.Window = function(self, options)
 			local Instance_ = tabFrame.Instance
 			local fadeProperty = "BackgroundTransparency"
 
-			local transparency = selected and 0.9 or 1
+			local transparency = selected and 0 or 1
 
 			StampResting(library, Instance_, fadeProperty, transparency)
 			vorelis:Tween({
