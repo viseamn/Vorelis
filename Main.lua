@@ -5868,7 +5868,7 @@ vorelis.Window = function(self, options)
 			Current = nil,
 			Selected = false
 		}
-		local tabY = 112 + window.TabCount * 36
+		local tabY = 112 + window.TabCount * 38
 
 		window.TabCount += 1
 
@@ -5876,37 +5876,29 @@ vorelis.Window = function(self, options)
 			Parent = items.TabsHolder.Instance,
 			Visible = window.IntroPlayed,
 			Transparency = 1,
-			Pos = UDim2.fromOffset(0, tabY),
-			Size = UDim2.new(1, 0, 0, 31),
-			Color = "Selected",
+			Pos = UDim2.fromOffset(8, tabY),
+			Size = UDim2.new(1, -16, 0, 34),
+			Color = "Text",
+			Round = 10,
 			Z = 3
 		})
 
 		tabFrame.Instance.BackgroundTransparency = 1
 
-		local indicator = createFrame({
-			Parent = tabFrame.Instance,
-			Pos = UDim2.fromOffset(0, 7),
-			Size = UDim2.fromOffset(3, 17),
-			Color = "Accent",
-			Transparency = 1,
-			Round = true,
-			Z = 4
-		})
 		local tabIcon = createImage({
 			Parent = tabFrame.Instance,
 			Icon = config.Icon or "box",
-			Pos = UDim2.fromOffset(12, 8),
-			Size = UDim2.fromOffset(15, 15),
+			Pos = UDim2.fromOffset(12, 9),
+			Size = UDim2.fromOffset(16, 16),
 			Color = "DimText",
 			Z = 4
 		})
 		local tabLabel = createText({
 			Parent = tabFrame.Instance,
 			Text = selectedTab.Name,
-			Pos = UDim2.fromOffset(42, 0),
-			Size = UDim2.new(1, -55, 1, 0),
-			Color = "DimText",
+			Pos = UDim2.fromOffset(40, 0),
+			Size = UDim2.new(1, -48, 1, 0),
+			Color = "Text",
 			Truncate = true,
 			Z = 4
 		})
@@ -5914,7 +5906,7 @@ vorelis.Window = function(self, options)
 
 		table.insert(window.SidebarOrder, {
 			Object = tabFrame,
-			X = 0,
+			X = 8,
 			Y = tabY
 		})
 
@@ -5927,32 +5919,18 @@ vorelis.Window = function(self, options)
 			local Instance_ = tabFrame.Instance
 			local fadeProperty = "BackgroundTransparency"
 
-			StampResting(library, Instance_, fadeProperty, selected and 0 or 1)
-			vorelis:StampResting(indicator.Instance, fadeProperty, selected and 0 or 1)
+			local transparency = selected and 0.9 or 1
+
+			StampResting(library, Instance_, fadeProperty, transparency)
 			vorelis:Tween({
-				BackgroundTransparency = selected and 0 or 1
+				BackgroundTransparency = transparency
 			}, tweenInfo, tabFrame.Instance)
-			vorelis:Tween({
-				BackgroundTransparency = selected and 0 or 1
-			}, tweenInfo, indicator.Instance)
 			tabIcon:ChangeItemTheme({
-				ImageColor3 = selected and "Text" or "DimText"
-			})
-			tabLabel:ChangeItemTheme({
-				TextColor3 = selected and "Text" or "DimText"
+				ImageColor3 = selected and "Accent" or "DimText"
 			})
 			vorelis:Tween({
-				ImageColor3 = selected and vorelis.Theme.Text or vorelis.Theme.DimText
+				ImageColor3 = selected and vorelis.Theme.Accent or vorelis.Theme.DimText
 			}, tweenInfo, tabIcon.Instance)
-			vorelis:Tween({
-				TextColor3 = selected and vorelis.Theme.Text or vorelis.Theme.DimText
-			}, tweenInfo, tabLabel.Instance)
-			vorelis:Tween({
-				Position = UDim2.fromOffset(selected and 18 or 12, 8)
-			}, tweenInfo, tabIcon.Instance)
-			vorelis:Tween({
-				Position = UDim2.fromOffset(selected and 48 or 42, 0)
-			}, tweenInfo, tabLabel.Instance)
 		end
 
 		selectedTab.SetVisuals = setVisuals
