@@ -1113,8 +1113,33 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 	local popup
 	local generation = 0
 	local openedAt = 0
+	local group = vorelis:Create("CanvasGroup", {
+		Parent = vorelis.UnusedHolder.Instance,
+		Name = "\0",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		GroupTransparency = 1,
+		ZIndex = zIndex
+	}).Instance
+	local popupTween = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
-	frame.Instance.ClipsDescendants = true
+	local function fitGroup()
+		local size = frame.Instance.Size
+
+		group.Size = UDim2.fromOffset(size.X.Offset + 4, size.Y.Offset + 4)
+	end
+
+	local function groupPosition(offsetY)
+		local position = getPosition(8)
+
+		return UDim2.new(position.X.Scale, position.X.Offset - 2, position.Y.Scale, position.Y.Offset - 2 + offsetY)
+	end
+
+	vorelis:Connect(frame.Instance:GetPropertyChangedSignal("Size"), function()
+		if frame.Instance.Parent == group then
+			fitGroup()
+		end
+	end)
 	vorelis:Create("TextButton", {
 		Parent = frame.Instance,
 		Name = "\0",
@@ -1163,20 +1188,40 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 
 				popup.OpenSize = size
 				openedAt = os.clock()
-				frame.Instance.Parent = vorelis.Holder.Instance
-				frame.Instance.Position = getPosition(popup.Attached and -1 or 8)
-				frame.Instance.Size = UDim2.new(size.X.Scale, size.X.Offset, 0, currentHeight)
 				frame.Instance.Visible = true
+
+				if popup.Attached then
+					frame.Instance.Parent = vorelis.Holder.Instance
+					frame.Instance.Position = getPosition(-1)
+					frame.Instance.Size = UDim2.new(size.X.Scale, size.X.Offset, 0, currentHeight)
+					frame:Tween({
+						Size = size
+					})
+				else
+					local reopening = group.Parent == vorelis.Holder.Instance
+
+					frame.Instance.Parent = group
+					frame.Instance.Position = UDim2.fromOffset(2, 2)
+					fitGroup()
+
+					if not reopening then
+						group.GroupTransparency = 1
+						group.Position = groupPosition(-6)
+					end
+
+					group.Parent = vorelis.Holder.Instance
+					vorelis:Tween({
+						GroupTransparency = 0,
+						Position = groupPosition(0)
+					}, popupTween, group)
+				end
+
 				vorelis.TouchShields[frame.Instance] = zIndex
 				popup.DidDim = not popup.NoDim and not popup.Attached
 
 				if popup.DidDim then
 					vorelis:SetDim(true)
 				end
-
-				frame:Tween({
-					Size = size
-				})
 
 				for _, v in vorelis.OpenFrames, nil, nil do
 					if v ~= popup and v ~= popup.Host and v.Host ~= popup then
@@ -1206,6 +1251,32 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 
 				if popup.DidDim then
 					vorelis:SetDim(false)
+				end
+
+				if not popup.Attached then
+					popup.FullSize = nil
+
+					local hiding = vorelis:Tween({
+						GroupTransparency = 1,
+						Position = UDim2.new(group.Position.X.Scale, group.Position.X.Offset, group.Position.Y.Scale, group.Position.Y.Offset - 4)
+					}, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.In), group)
+
+					hiding.Completed:Once(function()
+						if generation ~= current then
+							return
+						end
+
+						frame.Instance.Visible = false
+						vorelis.TouchShields[frame.Instance] = nil
+						frame.Instance.Parent = vorelis.UnusedHolder.Instance
+						group.Parent = vorelis.UnusedHolder.Instance
+
+						if popup.OnClosed then
+							popup.OnClosed()
+						end
+					end)
+
+					return
 				end
 
 				local size = frame.Instance.Size
@@ -2206,24 +2277,21 @@ end
 vorelis.SidePanelWidth = 280
 vorelis.SidePanelGap = 8
 
-local panelTween = TweenInfo.new(0.32, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+local panelTween = TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
-local function setSplitWindow(window, split)
-	local frame = window.Items.MainFrame.Instance
+local function placeSidePanel(frame, visible, onHidden)
+	local shown = vorelis.WindowWidth + vorelis.SidePanelGap
+	local tween = vorelis:Tween({
+		GroupTransparency = visible and 0 or 1,
+		Position = UDim2.fromOffset(visible and shown or shown - 24, 0)
+	}, panelTween, frame.Instance)
 
-	if split and not window.SplitBody then
-		window.SplitBody = createFrame({
-			Parent = frame,
-			Size = UDim2.new(0, vorelis.WindowWidth, 1, 0),
-			Color = "Background",
-			Round = 15,
-			Z = 1
-		})
-	end
-
-	if window.SplitBody then
-		window.SplitBody.Instance.Visible = split
-		frame.BackgroundTransparency = split and 1 or 0
+	if onHidden then
+		tween.Completed:Once(function(state)
+			if state == Enum.PlaybackState.Completed then
+				onHidden()
+			end
+		end)
 	end
 end
 
@@ -2234,36 +2302,30 @@ vorelis.ResizeForSidePanel = function(_, window, open)
 
 	local frame = window.Items.MainFrame.Instance
 
-	if window.ResizeDriver then
-		window.ResizeDriver:Destroy()
-	end
-
 	window.SidePanelExpanded = open
 
+	local scale = getFittedScale()
 	local center = getScreenCenter(frame)
-	local left = center.X - frame.AbsoluteSize.X / 2
-	local startWidth = frame.Size.X.Offset
-	local startScale = vorelis.UIScale.Instance.Scale
-	local endWidth = getWindowWidth(window)
-	local endScale = getFittedScale()
-	local driver = Instance.new("NumberValue")
 
-	window.ResizeDriver = driver
-	driver.Changed:Connect(function(alpha)
-		if window.ResizeDriver ~= driver or not frame.Parent then
-			return
-		end
+	if open then
+		local right = center.X - frame.AbsoluteSize.X / 2 + getWindowWidth(window) * scale
 
-		local width = math.floor((startWidth + (endWidth - startWidth) * alpha) / 2 + 0.5) * 2
-		local scale = startScale + (endScale - startScale) * alpha
+		window.PanelShift = math.max(0, right - frame.Parent.AbsoluteSize.X)
+		center -= Vector2.new(window.PanelShift, 0)
+	else
+		center += Vector2.new(window.PanelShift or 0, 0)
+		window.PanelShift = 0
+	end
 
-		vorelis.UIScale.Instance.Scale = scale
-		frame.Size = UDim2.fromOffset(width, vorelis.WindowHeight)
-		frame.Position = getClampedPosition(frame, Vector2.new(left + width * scale / 2, center.Y), width, scale)
-	end)
 	vorelis:Tween({
-		Value = 1
-	}, panelTween, driver)
+		Scale = scale
+	}, panelTween, vorelis.UIScale.Instance)
+
+	if open and window.PanelShift > 0 or not open then
+		vorelis:Tween({
+			Position = getClampedPosition(frame, center, vorelis.WindowWidth, scale)
+		}, panelTween, frame)
+	end
 end
 
 vorelis.CloseSidePanel = function(_, window, keepWidth)
@@ -2272,6 +2334,10 @@ vorelis.CloseSidePanel = function(_, window, keepWidth)
 	if panel then
 		window.SidePanel = nil
 		vorelis:CloseAllPopups()
+		panel.Gear.ImageColor3 = vorelis.Theme.DimText
+		panel.GearItem:ChangeItemTheme({
+			ImageColor3 = "DimText"
+		})
 
 		local function hide()
 			if window.SidePanel ~= panel then
@@ -2280,19 +2346,16 @@ vorelis.CloseSidePanel = function(_, window, keepWidth)
 			end
 
 			if not window.SidePanel then
-				setSplitWindow(window, false)
+				window.Items.MainFrame.Instance.ClipsDescendants = true
 			end
 		end
 
 		if keepWidth then
+			panel.Frame.Instance.GroupTransparency = 1
 			hide()
 		else
-			task.delay(panelTween.Time, hide)
+			placeSidePanel(panel.Frame, false, hide)
 		end
-		panel.Gear.ImageColor3 = vorelis.Theme.DimText
-		panel.GearItem:ChangeItemTheme({
-			ImageColor3 = "DimText"
-		})
 	end
 
 	if not keepWidth then
@@ -2323,13 +2386,16 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 
 	setIcon(gearItem.Instance, "10734950309")
 
-	local frame = createFrame({
+	local frame = vorelis:Create("CanvasGroup", {
 		Parent = vorelis.UnusedHolder.Instance,
+		Name = "\0",
 		Visible = false,
-		Transparency = 1,
-		Pos = UDim2.fromOffset(vorelis.WindowWidth + vorelis.SidePanelGap, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		GroupTransparency = 1,
+		Position = UDim2.fromOffset(vorelis.WindowWidth + vorelis.SidePanelGap - 24, 0),
 		Size = UDim2.new(0, panelWidth - vorelis.SidePanelGap, 1, 0),
-		Z = 2
+		ZIndex = 2
 	})
 
 	createFrame({
@@ -2402,9 +2468,10 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 
 		vorelis:CloseSidePanel(window, true)
 		window.SidePanel = panel
+		window.Items.MainFrame.Instance.ClipsDescendants = false
 		frame.Instance.Parent = window.Items.MainFrame.Instance
 		frame.Instance.Visible = true
-		setSplitWindow(window, true)
+		placeSidePanel(frame, true)
 		gearItem:ChangeItemTheme({
 			ImageColor3 = "Accent"
 		})
@@ -2449,11 +2516,6 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 	end
 
 	gearItem:Connect("MouseButton1Down", function()
-		if os.clock() < (window.GearReadyAt or 0) then
-			return
-		end
-
-		window.GearReadyAt = os.clock() + panelTween.Time + 0.03
 		panel:SetOpen(window.SidePanel ~= panel)
 	end)
 	return panel
