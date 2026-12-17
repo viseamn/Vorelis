@@ -2447,7 +2447,7 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 		for _, card in panel.Sections do
 			card.Label.Instance.Position = UDim2.fromOffset(17, y)
 			card.Card.Instance.Position = UDim2.fromOffset(15, y + 25)
-			y += 25 + card.Height + 16
+			y += 25 + card.Height + 8
 		end
 
 		scroll.Instance.CanvasSize = UDim2.fromOffset(0, y)
@@ -6074,7 +6074,7 @@ vorelis.Window = function(self, options)
 				for _, v in column.Sections, nil, nil do
 					v.Label.Instance.Position = UDim2.fromOffset(column.CardX + 2, offsetY)
 					v.Frame.Instance.Position = UDim2.fromOffset(column.CardX, offsetY + 25)
-					offsetY += 25 + v.Height + 16
+					offsetY += 25 + v.Height + 8
 				end
 
 				column.Scroll.Instance.CanvasSize = UDim2.fromOffset(0, offsetY + 10)
