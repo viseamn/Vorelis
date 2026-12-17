@@ -1111,125 +1111,120 @@ end
 
 local function createPopup(frame, zIndex, getPosition, getAnchor)
 	local popup
+	local generation = 0
+	local openedAt = 0
+
+	frame.Instance.ClipsDescendants = true
+	vorelis:Create("TextButton", {
+		Parent = frame.Instance,
+		Name = "\0",
+		Text = "",
+		AutoButtonColor = false,
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 1, 0),
+		ZIndex = zIndex,
+		BorderSizePixel = 0
+	})
 
 	popup = {
 		IsOpen = false,
-		Debounce = false,
 		Host = nil,
 		Frame = frame,
 		SetOpen = function(self, open)
-			if not popup.Debounce then
-				if popup.IsOpen ~= open then
-					popup.IsOpen = open
-					popup.Debounce = true
+			if popup.IsOpen == open then
+				return
+			end
 
-					if popup.OnState then
-						popup.OnState(open)
-					end
+			popup.IsOpen = open
+			generation += 1
 
-					local attached = popup.IsAttached and popup.IsAttached()
+			local current = generation
+			local duration = vorelis.Animation.Time
 
-					if open then
-						popup.Attached = attached
+			if popup.OnState then
+				popup.OnState(open)
+			end
 
-						if popup.OnOpen then
-							popup.OnOpen()
-						end
+			if open then
+				popup.Attached = popup.IsAttached and popup.IsAttached()
 
-						frame.Instance.Parent = vorelis.Holder.Instance
-						frame.Instance.Position = getPosition(attached and -1 or -6)
-						frame.Instance.Visible = true
-						vorelis.TouchShields[frame.Instance] = zIndex
-						popup.DidDim = not popup.NoDim and not attached
-
-						if popup.DidDim then
-							vorelis:SetDim(true)
-						end
-
-						if attached then
-							local size = frame.Instance.Size
-
-							frame.Instance.Size = UDim2.fromOffset(size.X.Offset, 0)
-							frame:Tween({
-								Size = size
-							})
-						else
-							frame:Tween({
-								Position = getPosition(8)
-							})
-						end
-
-						for _, v in vorelis.OpenFrames, nil, nil do
-							if v ~= popup and v ~= popup.Host and v.Host ~= popup then
-								v:SetOpen(false)
-							end
-						end
-
-						vorelis.OpenFrames[popup] = popup
-						updateScrollLock()
-
-						if popup.Host and popup.Host.OnChildState then
-							popup.Host.OnChildState()
-						end
-
-						if attached then
-							task.delay(vorelis.Animation.Time, function()
-								popup.Debounce = false
-							end)
-						else
-							frame:FadeDescendants(true, function()
-								popup.Debounce = false
-							end)
-						end
-					else
-						for _, v in vorelis.OpenFrames, nil, nil do
-							if v.Host == popup then
-								v:SetOpen(false)
-							end
-						end
-
-						vorelis.OpenFrames[popup] = nil
-						updateScrollLock()
-
-						if popup.Host and popup.Host.OnChildState then
-							popup.Host.OnChildState()
-						end
-
-						if popup.DidDim then
-							vorelis:SetDim(false)
-						end
-
-						local function release()
-							popup.Debounce = false
-							vorelis.TouchShields[frame.Instance] = nil
-							frame.Instance.Parent = vorelis.UnusedHolder.Instance
-						end
-
-						if popup.Attached then
-							frame:Tween({
-								Size = UDim2.fromOffset(frame.Instance.Size.X.Offset, 0)
-							})
-							task.delay(vorelis.Animation.Time, function()
-								frame.Instance.Visible = false
-
-								if popup.OnClosed then
-									popup.OnClosed()
-								end
-
-								release()
-							end)
-						else
-							local Position2 = frame.Instance.Position
-
-							frame:Tween({
-								Position = UDim2.fromOffset(Position2.X.Offset, Position2.Y.Offset - 8)
-							})
-							frame:FadeDescendants(false, release)
-						end
-					end
-
-					return
+				if popup.FullSize then
+					frame.Instance.Size = popup.FullSize
+					popup.FullSize = nil
 				end
+
+				if popup.OnOpen then
+					popup.OnOpen()
+				end
+
+				local size = frame.Instance.Size
+
+				popup.OpenSize = size
+				openedAt = os.clock()
+				frame.Instance.Parent = vorelis.Holder.Instance
+				frame.Instance.Position = getPosition(popup.Attached and -1 or 8)
+				frame.Instance.Size = UDim2.new(size.X.Scale, size.X.Offset, 0, 0)
+				frame.Instance.Visible = true
+				vorelis.TouchShields[frame.Instance] = zIndex
+				popup.DidDim = not popup.NoDim and not popup.Attached
+
+				if popup.DidDim then
+					vorelis:SetDim(true)
+				end
+
+				frame:Tween({
+					Size = size
+				})
+
+				for _, v in vorelis.OpenFrames, nil, nil do
+					if v ~= popup and v ~= popup.Host and v.Host ~= popup then
+						v:SetOpen(false)
+					end
+				end
+
+				vorelis.OpenFrames[popup] = popup
+				updateScrollLock()
+
+				if popup.Host and popup.Host.OnChildState then
+					popup.Host.OnChildState()
+				end
+			else
+				for _, v in vorelis.OpenFrames, nil, nil do
+					if v.Host == popup then
+						v:SetOpen(false)
+					end
+				end
+
+				vorelis.OpenFrames[popup] = nil
+				updateScrollLock()
+
+				if popup.Host and popup.Host.OnChildState then
+					popup.Host.OnChildState()
+				end
+
+				if popup.DidDim then
+					vorelis:SetDim(false)
+				end
+
+				local size = frame.Instance.Size
+
+				popup.FullSize = os.clock() - openedAt < duration and popup.OpenSize or size
+				frame:Tween({
+					Size = UDim2.new(size.X.Scale, size.X.Offset, 0, 0)
+				})
+				task.delay(duration, function()
+					if generation ~= current then
+						return
+					end
+
+					frame.Instance.Visible = false
+					vorelis.TouchShields[frame.Instance] = nil
+					frame.Instance.Parent = vorelis.UnusedHolder.Instance
+
+					if popup.OnClosed then
+						popup.OnClosed()
+					end
+				end)
 			end
 		end
 	}
@@ -1311,13 +1306,6 @@ local function createOptionList(getAnchor, zIndex, getOutsideAnchor)
 		Size = UDim2.new(1, 0, 1, 0),
 		Z = layer + 4
 	})
-	list.Scroll.Instance.ScrollBarThickness = 3
-	list.Scroll.Instance.ScrollBarImageTransparency = 0
-	list.Scroll.Instance.ScrollBarImageColor3 = vorelis.Theme.DimText
-	list.Scroll:AddToTheme({
-		ScrollBarImageColor3 = "DimText"
-	})
-
 	local emptyLabel = createText({
 		Parent = list.Frame.Instance,
 		Text = "No options",
@@ -1581,37 +1569,25 @@ local function createContextMenu(entries, zIndex)
 	return menu
 end
 local function createSwatch(parent, position, zIndex)
-	local halo = createFrame({
+	local box = createFrame({
 		Parent = parent,
-		Pos = position,
-		Size = UDim2.fromOffset(20, 20),
-		Transparency = 0.7,
-		Round = true,
+		Pos = position + UDim2.fromOffset(3, 3),
+		Size = UDim2.fromOffset(15, 15),
+		Round = 3,
 		Z = zIndex
-	})
-	local core = createFrame({
-		Parent = halo.Instance,
-		Anchor = Vector2.new(0.5, 0.5),
-		Pos = UDim2.new(0.5, 0, 0.5, 0),
-		Size = UDim2.fromOffset(12, 12),
-		Round = true,
-		Z = zIndex + 1
 	})
 
 	return {
-		Halo = halo,
-		Core = core,
+		Halo = box,
+		Core = box,
 		SetColor = function(self, color, transparency)
-			local coreTransparency = transparency or 0
+			local boxTransparency = transparency or 0
 
-			vorelis:StampResting(core.Instance, "BackgroundTransparency", coreTransparency)
-			vorelis:Tween({
-				BackgroundColor3 = color
-			}, nil, halo.Instance)
+			vorelis:StampResting(box.Instance, "BackgroundTransparency", boxTransparency)
 			vorelis:Tween({
 				BackgroundColor3 = color,
-				BackgroundTransparency = coreTransparency
-			}, nil, core.Instance)
+				BackgroundTransparency = boxTransparency
+			}, nil, box.Instance)
 		end
 	}
 end
@@ -1620,54 +1596,70 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 	local hue = 0
 	local saturation = 0
 	local brightness = 1
+	local format = "Hex"
+	local height = 236
 	local parts = {
 		Frame = createFrame({
 			Parent = vorelis.UnusedHolder.Instance,
 			Visible = false,
-			Size = UDim2.fromOffset(220, 250),
+			Size = UDim2.fromOffset(220, height),
 			Color = "Section",
-			Round = 8,
+			Round = 6,
 			Z = layer
 		})
 	}
 
-	parts.Preview = createFrame({
-		Parent = parts.Frame.Instance,
-		Pos = UDim2.fromOffset(12, 170),
-		Size = UDim2.fromOffset(28, 28),
-		Round = 6,
-		Z = layer + 1
-	})
 	vorelis:Create("UIStroke", {
-		Parent = parts.Preview.Instance,
-		Color = Color3.new(1, 1, 1),
-		Thickness = 1,
-		Transparency = 0.75
+		Parent = parts.Frame.Instance,
+		Color = vorelis.Theme.Line,
+		Thickness = 1
+	}):AddToTheme({
+		Color = "Line"
 	})
 
-	local buildTitle = createText
-	local titleOptions = {
-		Parent = parts.Frame.Instance
-	}
-	local titleText = pickerTitle
+	local function createMarker(parent, size, markerZ)
+		local marker = createFrame({
+			Parent = parent,
+			Anchor = Vector2.new(0.5, 0.5),
+			Size = size,
+			RawColor = Color3.new(1, 1, 1),
+			Z = markerZ
+		})
 
-	if titleText then
-		titleOptions.Text = titleText
-	else
-		titleOptions.Text = "Color"
+		vorelis:Create("UIStroke", {
+			Parent = marker.Instance,
+			Color = Color3.new(0, 0, 0),
+			Thickness = 1,
+			Transparency = 0.4
+		})
+
+		return marker
 	end
 
-	titleOptions.TextSize = 13
-	titleOptions.Pos = UDim2.fromOffset(12, 8)
-	titleOptions.Size = UDim2.new(1, -24, 0, 18)
-	titleOptions.Truncate = true
-	titleOptions.Z = layer + 1
-	buildTitle(titleOptions)
+	createText({
+		Parent = parts.Frame.Instance,
+		Text = pickerTitle or "Color",
+		TextSize = 13,
+		Pos = UDim2.fromOffset(12, 7),
+		Size = UDim2.new(1, -44, 0, 18),
+		Truncate = true,
+		Z = layer + 1
+	})
+
+	local closeImage = createImage({
+		Parent = parts.Frame.Instance,
+		Icon = "10747384394",
+		Pos = UDim2.new(1, -24, 0, 10),
+		Size = UDim2.fromOffset(12, 12),
+		Color = "DimText",
+		Z = layer + 1
+	})
+
 	parts.SVBox = createFrame({
 		Parent = parts.Frame.Instance,
-		Pos = UDim2.fromOffset(12, 34),
-		Size = UDim2.fromOffset(196, 126),
-		Round = 6,
+		Pos = UDim2.fromOffset(12, 32),
+		Size = UDim2.fromOffset(176, 150),
+		Round = 4,
 		Z = layer + 1
 	})
 	parts.SVBox.Instance.BackgroundColor3 = Color3.fromHSV(0, 1, 1)
@@ -1675,7 +1667,8 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 		Parent = createFrame({
 			Parent = parts.SVBox.Instance,
 			Size = UDim2.new(1, 0, 1, 0),
-			Round = 6,
+			RawColor = Color3.new(1, 1, 1),
+			Round = 4,
 			Z = layer + 2
 		}).Instance,
 		Transparency = NumberSequence.new({
@@ -1688,7 +1681,7 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 			Parent = parts.SVBox.Instance,
 			Size = UDim2.new(1, 0, 1, 0),
 			RawColor = Color3.new(0, 0, 0),
-			Round = 6,
+			Round = 4,
 			Z = layer + 3
 		}).Instance,
 		Rotation = 90,
@@ -1697,28 +1690,22 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 			NumberSequenceKeypoint.new(1, 0)
 		})
 	})
-	parts.SVCursor = createFrame({
-		Parent = parts.SVBox.Instance,
-		Anchor = Vector2.new(0.5, 0.5),
-		Pos = UDim2.fromOffset(196, 0),
-		Size = UDim2.fromOffset(12, 12),
-		Round = true,
-		Z = layer + 4
-	})
-	vorelis:Create("UIStroke", {
+	parts.SVCursor = createMarker(parts.SVBox.Instance, UDim2.fromOffset(5, 5), layer + 4)
+	vorelis:Create("UICorner", {
 		Parent = parts.SVCursor.Instance,
-		Color = Color3.new(0, 0, 0),
-		Thickness = 1
+		CornerRadius = UDim.new(1, 0)
 	})
 	parts.HueBar = createFrame({
 		Parent = parts.Frame.Instance,
-		Pos = UDim2.fromOffset(50, 171),
-		Size = UDim2.fromOffset(158, 10),
-		Round = true,
+		Pos = UDim2.fromOffset(198, 32),
+		Size = UDim2.fromOffset(10, 150),
+		RawColor = Color3.new(1, 1, 1),
+		Round = 3,
 		Z = layer + 1
 	})
 	vorelis:Create("UIGradient", {
 		Parent = parts.HueBar.Instance,
+		Rotation = 90,
 		Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.fromHSV(0, 1, 1)),
 			ColorSequenceKeypoint.new(0.17, Color3.fromHSV(0.17, 1, 1)),
@@ -1729,73 +1716,60 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 			ColorSequenceKeypoint.new(1, Color3.fromHSV(1, 1, 1))
 		})
 	})
-	parts.HueCursor = createFrame({
-		Parent = parts.HueBar.Instance,
-		Anchor = Vector2.new(0.5, 0.5),
-		Pos = UDim2.new(0, 7, 0.5, 0),
-		Size = UDim2.fromOffset(14, 14),
-		Round = true,
-		Z = layer + 2
-	})
-	vorelis:Create("UIStroke", {
-		Parent = parts.HueCursor.Instance,
-		Color = Color3.new(0, 0, 0),
-		Thickness = 1
-	})
+	parts.HueCursor = createMarker(parts.HueBar.Instance, UDim2.new(1, 2, 0, 2), layer + 2)
 	parts.AlphaBar = createFrame({
 		Parent = parts.Frame.Instance,
-		Pos = UDim2.fromOffset(50, 187),
-		Size = UDim2.fromOffset(158, 10),
-		Round = true,
-		Z = layer + 1
-	})
-
-	local alphaGradient = vorelis:Create("UIGradient", {
-		Parent = parts.AlphaBar.Instance,
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0),
-			NumberSequenceKeypoint.new(1, 1)
-		})
-	})
-
-	parts.AlphaCursor = createFrame({
-		Parent = parts.AlphaBar.Instance,
-		Anchor = Vector2.new(0.5, 0.5),
-		Pos = UDim2.new(0, 7, 0.5, 0),
-		Size = UDim2.fromOffset(14, 14),
-		Round = true,
-		Z = layer + 2
-	})
-	vorelis:Create("UIStroke", {
-		Parent = parts.AlphaCursor.Instance,
-		Color = Color3.new(0, 0, 0),
-		Thickness = 1
-	})
-	parts.HexBox = createFrame({
-		Parent = parts.Frame.Instance,
-		Pos = UDim2.fromOffset(12, 210),
-		Size = UDim2.fromOffset(196, 28),
-		Color = "Element",
-		Round = 5,
+		Pos = UDim2.fromOffset(12, 190),
+		Size = UDim2.fromOffset(196, 12),
+		RawColor = Color3.fromRGB(90, 90, 90),
+		Round = 3,
 		Clips = true,
 		Z = layer + 1
 	})
-	parts.HexInput = createTextBox({
-		Parent = parts.HexBox.Instance,
-		Text = "#FFFFFF",
-		Pos = UDim2.fromOffset(10, 0),
-		Size = UDim2.new(1, -34, 1, 0),
-		Z = layer + 2
+
+	for column = 0, 32 do
+		createFrame({
+			Parent = parts.AlphaBar.Instance,
+			Pos = UDim2.fromOffset(column * 6, column % 2 * 6),
+			Size = UDim2.fromOffset(6, 6),
+			RawColor = Color3.fromRGB(150, 150, 150),
+			Z = layer + 2
+		})
+	end
+
+	local alphaFill = createFrame({
+		Parent = parts.AlphaBar.Instance,
+		Size = UDim2.new(1, 0, 1, 0),
+		Round = 3,
+		Z = layer + 3
 	})
-	createImage({
-		Parent = parts.HexBox.Instance,
-		Icon = "10734919691",
-		Pos = UDim2.new(1, -22, 0, 7),
-		Size = UDim2.fromOffset(14, 14),
-		Color = "DimText",
+
+	vorelis:Create("UIGradient", {
+		Parent = alphaFill.Instance,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(1, 0)
+		})
+	})
+	parts.AlphaCursor = createMarker(parts.AlphaBar.Instance, UDim2.new(0, 2, 1, -2), layer + 4)
+	parts.HexInput = createTextBox({
+		Parent = parts.Frame.Instance,
+		Text = "#FFFFFFFF",
+		Pos = UDim2.fromOffset(12, 209),
+		Size = UDim2.fromOffset(140, 20),
 		Z = layer + 2
 	})
 
+	local formatLabel = createText({
+		Parent = parts.Frame.Instance,
+		Text = format,
+		TextSize = 13,
+		Pos = UDim2.fromOffset(158, 209),
+		Size = UDim2.fromOffset(50, 20),
+		Align = Enum.TextXAlignment.Right,
+		Color = "DimText",
+		Z = layer + 1
+	})
 	local picker
 
 	local function getAnchorFrame()
@@ -1804,7 +1778,7 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 
 	picker = createPopup(parts.Frame, layer, function(offsetX)
 		local position = getPositionRight(getAnchorFrame, offsetX)
-		local lowest = workspace.CurrentCamera.ViewportSize.Y / vorelis:GetScreenScale() - parts.Frame.Instance.Size.Y.Offset - 8
+		local lowest = workspace.CurrentCamera.ViewportSize.Y / vorelis:GetScreenScale() - height - 8
 
 		return UDim2.fromOffset(position.X.Offset, math.clamp(position.Y.Offset, 8, math.max(8, lowest)))
 	end, getAnchorFrame)
@@ -1813,24 +1787,55 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 	picker.Callback = function()
 	end
 
+	local function formatValue()
+		local color = picker.Color
+
+		if format == "RGB" then
+			return string.format("%d, %d, %d, %.2f", math.round(color.R * 255), math.round(color.G * 255), math.round(color.B * 255), 1 - picker.Alpha)
+		end
+
+		return string.format("#%s%02X", color:ToHex():upper(), math.round((1 - picker.Alpha) * 255))
+	end
+
+	local function parseValue(text)
+		if format == "RGB" then
+			local red, green, blue, opacity = string.match(text, "^%s*(%d+)%D+(%d+)%D+(%d+)[,%s]*([%d%.]*)%s*$")
+
+			if not red then
+				return nil
+			end
+
+			local color = Color3.fromRGB(math.min(tonumber(red), 255), math.min(tonumber(green), 255), math.min(tonumber(blue), 255))
+
+			return color, tonumber(opacity)
+		end
+
+		local digits = string.match(text, "^%s*#?(%x+)%s*$")
+
+		if not digits or (#digits ~= 6 and #digits ~= 8) then
+			return nil
+		end
+
+		return Color3.fromHex(string.sub(digits, 1, 6)), #digits == 8 and tonumber(string.sub(digits, 7), 16) / 255 or nil
+	end
+
 	local function refresh(silent, instant)
 		picker.Color = Color3.fromHSV(hue, saturation, brightness)
 		parts.SVBox.Instance.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
-		parts.Preview.Instance.BackgroundColor3 = picker.Color
+		alphaFill.Instance.BackgroundColor3 = picker.Color
 
-		local tweenInfo = instant and TweenInfo.new(0) or TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+		local tweenInfo = instant and TweenInfo.new(0) or TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 		vorelis:Tween({
-			Position = UDim2.fromOffset(saturation * 196, (1 - brightness) * 126)
+			Position = UDim2.fromScale(saturation, 1 - brightness)
 		}, tweenInfo, parts.SVCursor.Instance)
 		vorelis:Tween({
-			Position = UDim2.new(0, math.clamp(hue * 158, 7, 151), 0.5, 0)
+			Position = UDim2.fromScale(0.5, hue)
 		}, tweenInfo, parts.HueCursor.Instance)
 		vorelis:Tween({
-			Position = UDim2.new(0, math.clamp(picker.Alpha * 158, 7, 151), 0.5, 0)
+			Position = UDim2.new(1 - picker.Alpha, 0, 0.5, 0)
 		}, tweenInfo, parts.AlphaCursor.Instance)
-		alphaGradient.Instance.Color = ColorSequence.new(picker.Color)
-		parts.HexInput.Instance.Text = "#" .. picker.Color:ToHex():upper()
+		parts.HexInput.Instance.Text = formatValue()
 
 		if not silent then
 			picker.Callback(picker.Color, picker.Alpha)
@@ -1847,28 +1852,33 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 		refresh(silent, true)
 	end
 
+	createHitbox(closeImage.Instance, layer + 3):Connect("MouseButton1Down", function()
+		picker:SetOpen(false)
+	end)
+	createHitbox(formatLabel.Instance, layer + 3):Connect("MouseButton1Down", function()
+		format = format == "Hex" and "RGB" or "Hex"
+		formatLabel.Instance.Text = format
+		parts.HexInput.Instance.Text = formatValue()
+	end)
+
 	local dragTarget
 
 	local function updateFromMouse()
 		local mousePosition = UserInputService:GetMouseLocation() - Vector2.new(0, Y)
 
+		local function fraction(guiObject, axis)
+			return math.clamp((mousePosition[axis] - guiObject.AbsolutePosition[axis]) / guiObject.AbsoluteSize[axis], 0, 1)
+		end
+
 		if dragTarget == "SV" then
-			local Instance_ = parts.SVBox.Instance
-
-			saturation = math.clamp((mousePosition.X - Instance_.AbsolutePosition.X) / Instance_.AbsoluteSize.X, 0, 1)
-			brightness = 1 - math.clamp((mousePosition.Y - Instance_.AbsolutePosition.Y) / Instance_.AbsoluteSize.Y, 0, 1)
+			saturation = fraction(parts.SVBox.Instance, "X")
+			brightness = 1 - fraction(parts.SVBox.Instance, "Y")
 		elseif dragTarget == "Hue" then
-			local Instance_ = parts.HueBar.Instance
-
-			hue = math.clamp((mousePosition.X - Instance_.AbsolutePosition.X) / Instance_.AbsoluteSize.X, 0, 0.999)
+			hue = math.min(fraction(parts.HueBar.Instance, "Y"), 0.999)
+		elseif dragTarget == "Alpha" then
+			picker.Alpha = 1 - fraction(parts.AlphaBar.Instance, "X")
 		else
-			if dragTarget ~= "Alpha" then
-				return
-			end
-
-			local Instance_ = parts.AlphaBar.Instance
-
-			picker.Alpha = math.clamp((mousePosition.X - Instance_.AbsolutePosition.X) / Instance_.AbsoluteSize.X, 0, 1)
+			return
 		end
 
 		refresh()
@@ -1891,20 +1901,15 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 		end
 	end)
 	vorelis:Connect(UserInputService.InputEnded, function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			dragTarget = nil
-
-			return
-		elseif input.UserInputType == Enum.UserInputType.Touch then
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragTarget = nil
 		end
 	end)
 	vorelis:Connect(parts.HexInput.Instance.FocusLost, function()
-		local hexText = string.gsub(parts.HexInput.Instance.Text, "#", "")
-		local hexOk, hexColor = pcall(Color3.fromHex, hexText)
+		local color, opacity = parseValue(parts.HexInput.Instance.Text)
 
-		if hexOk then
-			picker:Set(hexColor, picker.Alpha)
+		if color then
+			picker:Set(color, opacity and 1 - math.clamp(opacity, 0, 1) or picker.Alpha, true)
 			picker.Callback(picker.Color, picker.Alpha)
 		else
 			refresh(true, true)
@@ -2191,20 +2196,37 @@ vorelis.ResizeForSidePanel = function(_, window, open)
 	end
 
 	local frame = window.Items.MainFrame.Instance
-	local center = getScreenCenter(frame)
-	local shift = (open and vorelis.SidePanelWidth or -vorelis.SidePanelWidth) / 2
+
+	if window.ResizeDriver then
+		window.ResizeDriver:Destroy()
+	end
 
 	window.SidePanelExpanded = open
 
-	local scale = getFittedScale()
+	local center = getScreenCenter(frame)
+	local left = center.X - frame.AbsoluteSize.X / 2
+	local startWidth = frame.Size.X.Offset
+	local startScale = vorelis.UIScale.Instance.Scale
+	local endWidth = getWindowWidth(window)
+	local endScale = getFittedScale()
+	local driver = Instance.new("NumberValue")
 
+	window.ResizeDriver = driver
+	driver.Changed:Connect(function(alpha)
+		if window.ResizeDriver ~= driver or not frame.Parent then
+			return
+		end
+
+		local width = math.floor((startWidth + (endWidth - startWidth) * alpha) / 2 + 0.5) * 2
+		local scale = startScale + (endScale - startScale) * alpha
+
+		vorelis.UIScale.Instance.Scale = scale
+		frame.Size = UDim2.fromOffset(width, vorelis.WindowHeight)
+		frame.Position = getClampedPosition(frame, Vector2.new(left + width * scale / 2, center.Y), width, scale)
+	end)
 	vorelis:Tween({
-		Scale = scale
-	}, nil, vorelis.UIScale.Instance)
-	vorelis:Tween({
-		Size = UDim2.fromOffset(getWindowWidth(window), vorelis.WindowHeight),
-		Position = getClampedPosition(frame, center + Vector2.new(shift * scale, 0), getWindowWidth(window), scale)
-	}, nil, frame)
+		Value = 1
+	}, nil, driver)
 end
 
 vorelis.CloseSidePanel = function(_, window, keepWidth)
