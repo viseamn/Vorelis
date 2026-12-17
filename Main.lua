@@ -1211,10 +1211,23 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 				local size = frame.Instance.Size
 
 				popup.FullSize = os.clock() - openedAt < duration and popup.OpenSize or size
-				frame:Tween({
+
+				local closing = vorelis:Tween({
 					Size = UDim2.new(size.X.Scale, size.X.Offset, 0, 0)
-				})
-				task.delay(duration, function()
+				}, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), frame.Instance)
+
+				local watcher
+
+				watcher = frame.Instance:GetPropertyChangedSignal("Size"):Connect(function()
+					if generation ~= current then
+						watcher:Disconnect()
+					elseif frame.Instance.Size.Y.Offset < 8 then
+						frame.Instance.Visible = false
+						watcher:Disconnect()
+					end
+				end)
+
+				closing.Completed:Once(function()
 					if generation ~= current then
 						return
 					end
@@ -2191,6 +2204,28 @@ local function createSubPopup(section, row, arrowY, arrowOffset)
 end
 
 vorelis.SidePanelWidth = 280
+vorelis.SidePanelGap = 8
+
+local panelTween = TweenInfo.new(0.32, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+
+local function setSplitWindow(window, split)
+	local frame = window.Items.MainFrame.Instance
+
+	if split and not window.SplitBody then
+		window.SplitBody = createFrame({
+			Parent = frame,
+			Size = UDim2.new(0, vorelis.WindowWidth, 1, 0),
+			Color = "Background",
+			Round = 15,
+			Z = 1
+		})
+	end
+
+	if window.SplitBody then
+		window.SplitBody.Instance.Visible = split
+		frame.BackgroundTransparency = split and 1 or 0
+	end
+end
 
 vorelis.ResizeForSidePanel = function(_, window, open)
 	if (window.SidePanelExpanded or false) == open then
@@ -2228,7 +2263,7 @@ vorelis.ResizeForSidePanel = function(_, window, open)
 	end)
 	vorelis:Tween({
 		Value = 1
-	}, nil, driver)
+	}, panelTween, driver)
 end
 
 vorelis.CloseSidePanel = function(_, window, keepWidth)
@@ -2243,12 +2278,16 @@ vorelis.CloseSidePanel = function(_, window, keepWidth)
 				panel.Frame.Instance.Visible = false
 				panel.Frame.Instance.Parent = vorelis.UnusedHolder.Instance
 			end
+
+			if not window.SidePanel then
+				setSplitWindow(window, false)
+			end
 		end
 
 		if keepWidth then
 			hide()
 		else
-			task.delay(vorelis.Animation.Time, hide)
+			task.delay(panelTween.Time, hide)
 		end
 		panel.Gear.ImageColor3 = vorelis.Theme.DimText
 		panel.GearItem:ChangeItemTheme({
@@ -2265,7 +2304,7 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 	local config = options or {}
 	local window = section.SubSection.Window
 	local panelWidth = vorelis.SidePanelWidth
-	local cardWidth = panelWidth - 30
+	local cardWidth = panelWidth - vorelis.SidePanelGap - 30
 	local ZIndex = row.Instance.ZIndex
 
 	local gearItem = vorelis:Create("ImageButton", {
@@ -2288,16 +2327,17 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 		Parent = vorelis.UnusedHolder.Instance,
 		Visible = false,
 		Transparency = 1,
-		Pos = UDim2.fromOffset(vorelis.WindowWidth, 0),
-		Size = UDim2.new(0, panelWidth, 1, 0),
+		Pos = UDim2.fromOffset(vorelis.WindowWidth + vorelis.SidePanelGap, 0),
+		Size = UDim2.new(0, panelWidth - vorelis.SidePanelGap, 1, 0),
 		Z = 2
 	})
 
 	createFrame({
 		Parent = frame.Instance,
-		Size = UDim2.new(0, 1, 1, 0),
-		Color = "Line",
-		Z = 3
+		Size = UDim2.new(1, 0, 1, 0),
+		Color = "Background",
+		Round = 15,
+		Z = 2
 	})
 	createText({
 		Parent = frame.Instance,
@@ -2364,6 +2404,7 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 		window.SidePanel = panel
 		frame.Instance.Parent = window.Items.MainFrame.Instance
 		frame.Instance.Visible = true
+		setSplitWindow(window, true)
 		gearItem:ChangeItemTheme({
 			ImageColor3 = "Accent"
 		})
@@ -2412,7 +2453,7 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 			return
 		end
 
-		window.GearReadyAt = os.clock() + vorelis.Animation.Time + 0.1
+		window.GearReadyAt = os.clock() + panelTween.Time + 0.03
 		panel:SetOpen(window.SidePanel ~= panel)
 	end)
 	return panel

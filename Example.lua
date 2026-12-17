@@ -129,7 +129,7 @@ LeftGroup:Toggle({
 local LeftGroup2 = MainPage:Section({ Name = "Groupbox #2", Side = "Left" })
 LeftGroup2:Paragraph({
 	Title = "Scrolling",
-	Content = "This label spans multiple lines! We're gonna run out of UI space...\nJust kidding! Scroll down!\n\n\nHello from below!",
+	Content = "This label spans multiple lines! We're gonna run out of UI space...\nJust kidding! Scroll down!\nHello from below!",
 })
 
 local Dropdowns = MainPage:Section({ Name = "Dropdowns", Side = "Right" })
