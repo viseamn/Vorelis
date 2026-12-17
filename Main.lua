@@ -1113,14 +1113,12 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 	local popup
 	local generation = 0
 	local openedAt = 0
-	local group = vorelis:Create("CanvasGroup", {
+	local wrapper = createFrame({
 		Parent = vorelis.UnusedHolder.Instance,
-		Name = "\0",
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		GroupTransparency = 1,
-		ZIndex = zIndex
-	}).Instance
+		Transparency = 1,
+		Z = zIndex
+	})
+	local group = wrapper.Instance
 	local popupTween = TweenInfo.new(0.24, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 
 	local function fitGroup()
@@ -1205,15 +1203,14 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 					fitGroup()
 
 					if not reopening then
-						group.GroupTransparency = 1
 						group.Position = groupPosition(-6)
 					end
 
 					group.Parent = vorelis.Holder.Instance
 					vorelis:Tween({
-						GroupTransparency = 0,
 						Position = groupPosition(0)
 					}, popupTween, group)
+					wrapper:FadeDescendants(true)
 				end
 
 				vorelis.TouchShields[frame.Instance] = zIndex
@@ -1256,12 +1253,10 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 				if not popup.Attached then
 					popup.FullSize = nil
 
-					local hiding = vorelis:Tween({
-						GroupTransparency = 1,
+					vorelis:Tween({
 						Position = UDim2.new(group.Position.X.Scale, group.Position.X.Offset, group.Position.Y.Scale, group.Position.Y.Offset - 4)
-					}, TweenInfo.new(0.18, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), group)
-
-					hiding.Completed:Once(function()
+					}, popupTween, group)
+					wrapper:FadeDescendants(false, function()
 						if generation ~= current then
 							return
 						end
@@ -2277,22 +2272,19 @@ end
 vorelis.SidePanelWidth = 280
 vorelis.SidePanelGap = 8
 
-local panelTween = TweenInfo.new(0.36, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+local panelTween = TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
 local function placeSidePanel(frame, visible, onHidden)
 	local shown = vorelis.WindowWidth + vorelis.SidePanelGap
-	local tween = vorelis:Tween({
-		GroupTransparency = visible and 0 or 1,
-		Position = UDim2.fromOffset(visible and shown or shown + 28, 0)
-	}, panelTween, frame.Instance)
 
-	if onHidden then
-		tween.Completed:Once(function(state)
-			if state == Enum.PlaybackState.Completed then
-				onHidden()
-			end
-		end)
+	if visible then
+		frame.Instance.Position = UDim2.fromOffset(shown + 20, 0)
 	end
+
+	vorelis:Tween({
+		Position = UDim2.fromOffset(visible and shown or shown + 20, 0)
+	}, panelTween, frame.Instance)
+	frame:FadeDescendants(visible, onHidden)
 end
 
 vorelis.ResizeForSidePanel = function(_, window, open)
@@ -2351,7 +2343,7 @@ vorelis.CloseSidePanel = function(_, window, keepWidth)
 		end
 
 		if keepWidth then
-			panel.Frame.Instance.GroupTransparency = 1
+			panel.Frame:ResetFade()
 			hide()
 		else
 			placeSidePanel(panel.Frame, false, hide)
@@ -2386,16 +2378,13 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 
 	setIcon(gearItem.Instance, "10734950309")
 
-	local frame = vorelis:Create("CanvasGroup", {
+	local frame = createFrame({
 		Parent = vorelis.UnusedHolder.Instance,
-		Name = "\0",
 		Visible = false,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		GroupTransparency = 1,
-		Position = UDim2.fromOffset(vorelis.WindowWidth + vorelis.SidePanelGap + 28, 0),
+		Transparency = 1,
+		Pos = UDim2.fromOffset(vorelis.WindowWidth + vorelis.SidePanelGap, 0),
 		Size = UDim2.new(0, panelWidth - vorelis.SidePanelGap, 1, 0),
-		ZIndex = 2
+		Z = 2
 	})
 
 	createFrame({
@@ -6092,64 +6081,11 @@ vorelis.Window = function(self, options)
 				page.Instance.Parent = items.ContentArea.Instance
 				page.Instance.Visible = true
 
-				local sectionIndex = 0
-
-				for _, v in columns, nil, nil do
-					for _, section in v.Sections, nil, nil do
-						sectionIndex += 1
-						vorelis:StampResting(section.Label.Instance, "TextTransparency", 0)
-						vorelis:StampResting(section.Frame.Instance, "BackgroundTransparency", 0)
-						section.Label.Instance.TextTransparency = 1
-						section.Frame.Instance.BackgroundTransparency = 1
-
-						for _, divider in section.Dividers, nil, nil do
-							vorelis:StampResting(divider.Instance, "BackgroundTransparency", 0)
-							divider.Instance.BackgroundTransparency = 1
-						end
-
-						for _, row in section.Rows, nil, nil do
-							row.Object:CancelFade()
-							row.Object.Instance.Visible = false
-						end
-
-						task.delay((sectionIndex - 1) * 0.07, function()
-							if subSection.ShowToken ~= ShowToken or not subSection.Active then
-								return
-							end
-
-							vorelis:Tween({
-								TextTransparency = 0
-							}, nil, section.Label.Instance)
-							vorelis:Tween({
-								BackgroundTransparency = 0
-							}, nil, section.Frame.Instance)
-
-							for _, divider in section.Dividers, nil, nil do
-								vorelis:Tween({
-									BackgroundTransparency = 0
-								}, nil, divider.Instance)
-							end
-
-							for k, row in section.Rows, nil, nil do
-								task.delay(k * 0.045, function()
-									if subSection.ShowToken ~= ShowToken or not subSection.Active then
-										row.Object.Instance.Visible = true
-										row.Object.Instance.Position = UDim2.fromOffset(0, row.Y)
-
-										return
-									end
-
-									row.Object.Instance.Visible = true
-									row.Object.Instance.Position = UDim2.fromOffset(-18, row.Y)
-									vorelis:Tween({
-										Position = UDim2.fromOffset(0, row.Y)
-									}, TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), row.Object.Instance)
-									row.Object:FadeDescendants(true)
-								end)
-							end
-						end)
-					end
-				end
+				page.Instance.Position = UDim2.fromOffset(0, 10)
+				vorelis:Tween({
+					Position = UDim2.fromOffset(0, 0)
+				}, TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), page.Instance)
+				page:FadeDescendants(true)
 			end
 
 			subSection[showKey] = showPage
