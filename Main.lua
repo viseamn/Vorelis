@@ -1099,6 +1099,16 @@ local function hasOpenChild(popup)
 
 	return false
 end
+vorelis.PageScrolls = {}
+
+local function updateScrollLock()
+	local locked = next(vorelis.OpenFrames) ~= nil
+
+	for scroll in vorelis.PageScrolls do
+		scroll.ScrollingEnabled = not locked
+	end
+end
+
 local function createPopup(frame, zIndex, getPosition, getAnchor)
 	local popup
 
@@ -1117,24 +1127,37 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 						popup.OnState(open)
 					end
 
+					local attached = popup.IsAttached and popup.IsAttached()
+
 					if open then
+						popup.Attached = attached
+
 						if popup.OnOpen then
 							popup.OnOpen()
 						end
 
 						frame.Instance.Parent = vorelis.Holder.Instance
-						frame.Instance.Position = getPosition(-6)
+						frame.Instance.Position = getPosition(attached and -1 or -6)
 						frame.Instance.Visible = true
 						vorelis.TouchShields[frame.Instance] = zIndex
-						popup.DidDim = not popup.NoDim
+						popup.DidDim = not popup.NoDim and not attached
 
 						if popup.DidDim then
 							vorelis:SetDim(true)
 						end
 
-						frame:Tween({
-							Position = getPosition(8)
-						})
+						if attached then
+							local size = frame.Instance.Size
+
+							frame.Instance.Size = UDim2.fromOffset(size.X.Offset, 0)
+							frame:Tween({
+								Size = size
+							})
+						else
+							frame:Tween({
+								Position = getPosition(8)
+							})
+						end
 
 						for _, v in vorelis.OpenFrames, nil, nil do
 							if v ~= popup and v ~= popup.Host and v.Host ~= popup then
@@ -1143,14 +1166,21 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 						end
 
 						vorelis.OpenFrames[popup] = popup
+						updateScrollLock()
 
 						if popup.Host and popup.Host.OnChildState then
 							popup.Host.OnChildState()
 						end
 
-						frame:FadeDescendants(true, function()
-							popup.Debounce = false
-						end)
+						if attached then
+							task.delay(vorelis.Animation.Time, function()
+								popup.Debounce = false
+							end)
+						else
+							frame:FadeDescendants(true, function()
+								popup.Debounce = false
+							end)
+						end
 					else
 						for _, v in vorelis.OpenFrames, nil, nil do
 							if v.Host == popup then
@@ -1159,6 +1189,7 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 						end
 
 						vorelis.OpenFrames[popup] = nil
+						updateScrollLock()
 
 						if popup.Host and popup.Host.OnChildState then
 							popup.Host.OnChildState()
@@ -1168,16 +1199,33 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 							vorelis:SetDim(false)
 						end
 
-						local Position2 = frame.Instance.Position
-
-						frame:Tween({
-							Position = UDim2.fromOffset(Position2.X.Offset, Position2.Y.Offset - 8)
-						})
-						frame:FadeDescendants(false, function()
+						local function release()
 							popup.Debounce = false
 							vorelis.TouchShields[frame.Instance] = nil
 							frame.Instance.Parent = vorelis.UnusedHolder.Instance
-						end)
+						end
+
+						if popup.Attached then
+							frame:Tween({
+								Size = UDim2.fromOffset(frame.Instance.Size.X.Offset, 0)
+							})
+							task.delay(vorelis.Animation.Time, function()
+								frame.Instance.Visible = false
+
+								if popup.OnClosed then
+									popup.OnClosed()
+								end
+
+								release()
+							end)
+						else
+							local Position2 = frame.Instance.Position
+
+							frame:Tween({
+								Position = UDim2.fromOffset(Position2.X.Offset, Position2.Y.Offset - 8)
+							})
+							frame:FadeDescendants(false, release)
+						end
 					end
 
 					return
@@ -1263,6 +1311,37 @@ local function createOptionList(getAnchor, zIndex, getOutsideAnchor)
 		Size = UDim2.new(1, 0, 1, 0),
 		Z = layer + 4
 	})
+	list.Scroll.Instance.ScrollBarThickness = 3
+	list.Scroll.Instance.ScrollBarImageTransparency = 0
+	list.Scroll.Instance.ScrollBarImageColor3 = vorelis.Theme.DimText
+	list.Scroll:AddToTheme({
+		ScrollBarImageColor3 = "DimText"
+	})
+
+	local emptyLabel = createText({
+		Parent = list.Frame.Instance,
+		Text = "No options",
+		Size = UDim2.new(1, 0, 1, 0),
+		Align = Enum.TextXAlignment.Center,
+		Color = "DimText",
+		Z = layer + 4
+	})
+	local topJoin = createFrame({
+		Parent = list.Frame.Instance,
+		Visible = false,
+		Size = UDim2.new(1, 0, 0, 6),
+		Color = "Element",
+		Z = layer
+	})
+	local divider = createFrame({
+		Parent = list.Frame.Instance,
+		Visible = false,
+		Pos = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(1, -20, 0, 1),
+		Color = "Line",
+		Z = layer + 7
+	})
+
 	vorelis:Create("UIListLayout", {
 		Parent = list.Scroll.Instance,
 		SortOrder = Enum.SortOrder.LayoutOrder,
@@ -1399,7 +1478,23 @@ local function createOptionList(getAnchor, zIndex, getOutsideAnchor)
 		filterRows("")
 
 		local FixedWidth = popup.FixedWidth or anchor.AbsoluteSize.X / screenScale
-		local height = math.min(#popup.Order * 34 - 4, 166) + 12
+		local height = #popup.Order == 0 and 34 or math.min(#popup.Order * 34 - 4, 166) + 12
+		local color = popup.Attached and "Element" or "Section"
+
+		emptyLabel.Instance.Visible = #popup.Order == 0
+		topJoin.Instance.Visible = popup.Attached
+		divider.Instance.Visible = popup.Attached
+
+		for _, wrapper in { list.Frame, list.SearchContainer } do
+			wrapper.Instance.BackgroundColor3 = vorelis.Theme[color]
+			wrapper:ChangeItemTheme({
+				BackgroundColor3 = color
+			})
+		end
+
+		if popup.OnJoin then
+			popup.OnJoin()
+		end
 
 		if hasSearch then
 			list.SearchContainer.Instance.Visible = true
@@ -1529,7 +1624,7 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 		Frame = createFrame({
 			Parent = vorelis.UnusedHolder.Instance,
 			Visible = false,
-			Size = UDim2.fromOffset(186, 242),
+			Size = UDim2.fromOffset(220, 250),
 			Color = "Section",
 			Round = 8,
 			Z = layer
@@ -1538,16 +1633,16 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 
 	parts.Preview = createFrame({
 		Parent = parts.Frame.Instance,
-		Pos = UDim2.fromOffset(12, 9),
-		Size = UDim2.fromOffset(15, 15),
-		Round = true,
+		Pos = UDim2.fromOffset(12, 170),
+		Size = UDim2.fromOffset(28, 28),
+		Round = 6,
 		Z = layer + 1
 	})
 	vorelis:Create("UIStroke", {
 		Parent = parts.Preview.Instance,
-		Color = Color3.new(0, 0, 0),
+		Color = Color3.new(1, 1, 1),
 		Thickness = 1,
-		Transparency = 0.55
+		Transparency = 0.75
 	})
 
 	local buildTitle = createText
@@ -1563,15 +1658,15 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 	end
 
 	titleOptions.TextSize = 13
-	titleOptions.Pos = UDim2.fromOffset(34, 6)
-	titleOptions.Size = UDim2.new(1, -46, 0, 18)
+	titleOptions.Pos = UDim2.fromOffset(12, 8)
+	titleOptions.Size = UDim2.new(1, -24, 0, 18)
 	titleOptions.Truncate = true
 	titleOptions.Z = layer + 1
 	buildTitle(titleOptions)
 	parts.SVBox = createFrame({
 		Parent = parts.Frame.Instance,
 		Pos = UDim2.fromOffset(12, 34),
-		Size = UDim2.fromOffset(140, 140),
+		Size = UDim2.fromOffset(196, 126),
 		Round = 6,
 		Z = layer + 1
 	})
@@ -1605,7 +1700,7 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 	parts.SVCursor = createFrame({
 		Parent = parts.SVBox.Instance,
 		Anchor = Vector2.new(0.5, 0.5),
-		Pos = UDim2.fromOffset(140, 0),
+		Pos = UDim2.fromOffset(196, 0),
 		Size = UDim2.fromOffset(12, 12),
 		Round = true,
 		Z = layer + 4
@@ -1617,14 +1712,13 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 	})
 	parts.HueBar = createFrame({
 		Parent = parts.Frame.Instance,
-		Pos = UDim2.fromOffset(160, 34),
-		Size = UDim2.fromOffset(14, 140),
-		Round = 6,
+		Pos = UDim2.fromOffset(50, 171),
+		Size = UDim2.fromOffset(158, 10),
+		Round = true,
 		Z = layer + 1
 	})
 	vorelis:Create("UIGradient", {
 		Parent = parts.HueBar.Instance,
-		Rotation = 90,
 		Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.fromHSV(0, 1, 1)),
 			ColorSequenceKeypoint.new(0.17, Color3.fromHSV(0.17, 1, 1)),
@@ -1638,8 +1732,8 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 	parts.HueCursor = createFrame({
 		Parent = parts.HueBar.Instance,
 		Anchor = Vector2.new(0.5, 0.5),
-		Pos = UDim2.new(0.5, 0, 0, 0),
-		Size = UDim2.fromOffset(10, 10),
+		Pos = UDim2.new(0, 7, 0.5, 0),
+		Size = UDim2.fromOffset(14, 14),
 		Round = true,
 		Z = layer + 2
 	})
@@ -1650,8 +1744,8 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 	})
 	parts.AlphaBar = createFrame({
 		Parent = parts.Frame.Instance,
-		Pos = UDim2.fromOffset(12, 182),
-		Size = UDim2.fromOffset(162, 12),
+		Pos = UDim2.fromOffset(50, 187),
+		Size = UDim2.fromOffset(158, 10),
 		Round = true,
 		Z = layer + 1
 	})
@@ -1667,8 +1761,8 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 	parts.AlphaCursor = createFrame({
 		Parent = parts.AlphaBar.Instance,
 		Anchor = Vector2.new(0.5, 0.5),
-		Pos = UDim2.new(0, 5, 0.5, 0),
-		Size = UDim2.fromOffset(10, 10),
+		Pos = UDim2.new(0, 7, 0.5, 0),
+		Size = UDim2.fromOffset(14, 14),
 		Round = true,
 		Z = layer + 2
 	})
@@ -1679,8 +1773,8 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 	})
 	parts.HexBox = createFrame({
 		Parent = parts.Frame.Instance,
-		Pos = UDim2.fromOffset(12, 204),
-		Size = UDim2.fromOffset(162, 28),
+		Pos = UDim2.fromOffset(12, 210),
+		Size = UDim2.fromOffset(196, 28),
 		Color = "Element",
 		Round = 5,
 		Clips = true,
@@ -1709,7 +1803,10 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 	end
 
 	picker = createPopup(parts.Frame, layer, function(offsetX)
-		return getPositionRight(getAnchorFrame, offsetX)
+		local position = getPositionRight(getAnchorFrame, offsetX)
+		local lowest = workspace.CurrentCamera.ViewportSize.Y / vorelis:GetScreenScale() - parts.Frame.Instance.Size.Y.Offset - 8
+
+		return UDim2.fromOffset(position.X.Offset, math.clamp(position.Y.Offset, 8, math.max(8, lowest)))
 	end, getAnchorFrame)
 	picker.Color = Color3.new(1, 1, 1)
 	picker.Alpha = 0
@@ -1724,13 +1821,13 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 		local tweenInfo = instant and TweenInfo.new(0) or TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
 		vorelis:Tween({
-			Position = UDim2.fromOffset(saturation * 140, (1 - brightness) * 140)
+			Position = UDim2.fromOffset(saturation * 196, (1 - brightness) * 126)
 		}, tweenInfo, parts.SVCursor.Instance)
 		vorelis:Tween({
-			Position = UDim2.new(0.5, 0, 0, hue * 140)
+			Position = UDim2.new(0, math.clamp(hue * 158, 7, 151), 0.5, 0)
 		}, tweenInfo, parts.HueCursor.Instance)
 		vorelis:Tween({
-			Position = UDim2.new(0, math.clamp(picker.Alpha * 162, 5, 157), 0.5, 0)
+			Position = UDim2.new(0, math.clamp(picker.Alpha * 158, 7, 151), 0.5, 0)
 		}, tweenInfo, parts.AlphaCursor.Instance)
 		alphaGradient.Instance.Color = ColorSequence.new(picker.Color)
 		parts.HexInput.Instance.Text = "#" .. picker.Color:ToHex():upper()
@@ -1763,7 +1860,7 @@ local function createColorPicker(getAnchor, pickerTitle, zIndex)
 		elseif dragTarget == "Hue" then
 			local Instance_ = parts.HueBar.Instance
 
-			hue = math.clamp((mousePosition.Y - Instance_.AbsolutePosition.Y) / Instance_.AbsoluteSize.Y, 0, 0.999)
+			hue = math.clamp((mousePosition.X - Instance_.AbsolutePosition.X) / Instance_.AbsoluteSize.X, 0, 0.999)
 		else
 			if dragTarget ~= "Alpha" then
 				return
@@ -2193,6 +2290,8 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 		Size = UDim2.new(1, 0, 1, -70),
 		Z = 2
 	})
+
+	vorelis.PageScrolls[scroll.Instance] = true
 
 	local panel = {
 		Frame = frame,
@@ -3084,7 +3183,7 @@ local function createSliderTrack(row, zIndex, width)
 
 	return track, fill
 end
-local function createSliderKnob(parent, position, zIndex)
+local function createSliderKnob(parent, position, zIndex, hideValue)
 	local knob = createFrame({
 		Parent = parent,
 		Anchor = Vector2.new(0.5, 0.5),
@@ -3113,6 +3212,10 @@ local function createSliderKnob(parent, position, zIndex)
 		Transparency = 1,
 		Z = zIndex + 6
 	})
+
+	if hideValue then
+		bubble.Instance.Visible = false
+	end
 
 	return knob, bubbleLabel, function(visible)
 		local library = vorelis
@@ -3167,7 +3270,7 @@ vorelis.Slider = function(self, options)
 		Z = ZIndex + 1
 	})
 	local track, fill = createSliderTrack(row, ZIndex, Width)
-	local _, knobLabel, showBubble = createSliderKnob(fill.Instance, UDim2.new(1, 0, 0.5, 0), ZIndex)
+	local _, knobLabel, showBubble = createSliderKnob(fill.Instance, UDim2.new(1, 0, 0.5, 0), ZIndex, true)
 	local dragButton = vorelis:Create("TextButton", {
 		Parent = row.Instance,
 		Name = "\0",
@@ -3286,8 +3389,8 @@ vorelis.RangeSlider = function(self, options)
 
 	fill.Instance.Position = UDim2.fromOffset(0, 0)
 
-	local _, minKnobLabel, showMinBubble = createSliderKnob(fill.Instance, UDim2.new(0, 0, 0.5, 0), ZIndex)
-	local _, maxKnobLabel, showMaxBubble = createSliderKnob(fill.Instance, UDim2.new(1, 0, 0.5, 0), ZIndex)
+	local _, minKnobLabel, showMinBubble = createSliderKnob(fill.Instance, UDim2.new(0, 0, 0.5, 0), ZIndex, true)
+	local _, maxKnobLabel, showMaxBubble = createSliderKnob(fill.Instance, UDim2.new(1, 0, 0.5, 0), ZIndex, true)
 	local dragButton = vorelis:Create("TextButton", {
 		Parent = row.Instance,
 		Name = "\0",
@@ -3467,6 +3570,25 @@ vorelis.Dropdown = function(self, options)
 	end, math.max(72, ZIndex + 12))
 
 	popup.Host = self.HostPopup
+
+	local bottomJoin = createFrame({
+		Parent = box.Instance,
+		Visible = false,
+		Pos = UDim2.new(0, 0, 1, -6),
+		Size = UDim2.new(1, 0, 0, 6),
+		Color = "Element",
+		Z = ZIndex + 1
+	})
+
+	popup.IsAttached = function()
+		return popup.AnchorOverride == nil
+	end
+	popup.OnJoin = function()
+		bottomJoin.Instance.Visible = popup.Attached
+	end
+	popup.OnClosed = function()
+		bottomJoin.Instance.Visible = false
+	end
 	popup.OnState = function(open)
 		local library = vorelis
 		local Tween = vorelis.Tween
@@ -5778,14 +5900,18 @@ vorelis.Window = function(self, options)
 						local columns = {}
 
 			local function createColumn(columnX, columnWidth, cardX)
+				local scroll = createScroll({
+					Parent = page.Instance,
+					Pos = UDim2.fromOffset(columnX, 0),
+					Size = UDim2.fromOffset(columnWidth, contentHeight),
+					Z = 2
+				})
+
+				vorelis.PageScrolls[scroll.Instance] = true
+
 				return {
 					CardX = cardX,
-					Scroll = createScroll({
-						Parent = page.Instance,
-						Pos = UDim2.fromOffset(columnX, 0),
-						Size = UDim2.fromOffset(columnWidth, contentHeight),
-						Z = 2
-					}),
+					Scroll = scroll,
 					Sections = {}
 				}
 			end
