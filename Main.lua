@@ -128,6 +128,7 @@ vorelis.Silent = false
 vorelis.NotifsHidden = false
 vorelis.WatermarkHidden = false
 vorelis.KeybindsHidden = false
+vorelis.UsernameHidden = false
 vorelis.AssetsFolder = "Vorelis/Assets"
 
 if isfolder and not isfolder(vorelis.AssetsFolder) then
@@ -4741,7 +4742,7 @@ vorelis.Window = function(self, options)
 			return
 		end
 
-		if input.KeyCode == vorelis.MenuKeybind then
+		if input.KeyCode == vorelis.MenuKeybind and not vorelis.ListeningMenuKey then
 			window:SetOpen(not window.IsOpen)
 		end
 	end)
@@ -5686,7 +5687,7 @@ vorelis.Window = function(self, options)
 	local settingsFrame = createFrame({
 		Parent = vorelis.UnusedHolder.Instance,
 		Visible = false,
-		Size = UDim2.fromOffset(220, 204),
+		Size = UDim2.fromOffset(220, 240),
 		Color = "Section",
 		Round = 10,
 		Z = 45
@@ -5776,7 +5777,7 @@ vorelis.Window = function(self, options)
 			ContentProvider:PreloadAsync({ avatar.Instance })
 		end)
 	end)
-	createText({
+	local displayNameLabel = createText({
 		Parent = settingsFrame.Instance,
 		Text = LocalPlayer.DisplayName,
 		Pos = UDim2.fromOffset(58, 13),
@@ -5784,7 +5785,7 @@ vorelis.Window = function(self, options)
 		Truncate = true,
 		Z = 46
 	})
-	createText({
+	local userNameLabel = createText({
 		Parent = settingsFrame.Instance,
 		Text = "@" .. LocalPlayer.Name,
 		TextSize = 12,
@@ -5930,24 +5931,82 @@ vorelis.Window = function(self, options)
 		styleList:SetOpen(not styleList.IsOpen)
 	end)
 
-	local displayRow, displayArrow = createSettingRow(160, "eye", "Display")
+	local menuKeyRow, menuKeyArrow = createSettingRow(160, "keyboard", "Menu keybind")
+
+	menuKeyArrow.Instance.Visible = false
+
+	local menuKeyBadge = createFrame({
+		Parent = menuKeyRow.Instance,
+		Anchor = Vector2.new(1, 0.5),
+		Pos = UDim2.new(1, -2, 0.5, 0),
+		Size = UDim2.fromOffset(40, 22),
+		Color = "Element",
+		Round = 6,
+		Z = 47
+	})
+	local menuKeyLabel = createText({
+		Parent = menuKeyBadge.Instance,
+		Text = "",
+		TextSize = 12,
+		Size = UDim2.new(1, 0, 1, 0),
+		Align = Enum.TextXAlignment.Center,
+		Truncate = true,
+		Z = 48
+	})
+
+	local function updateMenuKey()
+		local name = vorelis.ListeningMenuKey and "..." or vorelis.MenuKeybind.Name
+		local width = math.clamp(math.ceil(getTextBounds(name, 12, 200, vorelis.Font).X) + 16, 32, 90)
+
+		menuKeyLabel.Instance.Text = name
+		menuKeyBadge.Instance.Size = UDim2.fromOffset(width, 22)
+	end
+
+	updateMenuKey()
+	createHitbox(menuKeyRow.Instance, 49):Connect("MouseButton1Down", function()
+		vorelis.ListeningMenuKey = true
+		updateMenuKey()
+	end)
+	vorelis:Connect(UserInputService.InputBegan, function(input)
+		if not vorelis.ListeningMenuKey or input.UserInputType ~= Enum.UserInputType.Keyboard then
+			return
+		end
+
+		if input.KeyCode ~= Enum.KeyCode.Escape then
+			vorelis.MenuKeybind = input.KeyCode
+		end
+
+		task.defer(function()
+			vorelis.ListeningMenuKey = false
+			updateMenuKey()
+		end)
+	end)
+	settingsPopup.OnState = function(open)
+		if not open then
+			vorelis.ListeningMenuKey = false
+		end
+
+		updateMenuKey()
+	end
+
+	local displayRow, displayArrow = createSettingRow(196, "eye", "Display")
 	local displayFrame = createFrame({
 		Parent = vorelis.UnusedHolder.Instance,
 		Visible = false,
-		Size = UDim2.fromOffset(220, 100),
+		Size = UDim2.fromOffset(220, 130),
 		Color = "Section",
 		Round = 10,
 		Z = 55
 	})
 	local displayPopup = createPopup(displayFrame, 55, function()
-		return (getSettingsSubPlacement(100))
+		return (getSettingsSubPlacement(130))
 	end, function()
 		return displayRow.Instance
 	end)
 
 	displayPopup.Host = settingsPopup
 	displayPopup.OnState = createArrowState(displayArrow, function()
-		return 100
+		return 130
 	end)
 	createHitbox(displayRow.Instance, 48):Connect("MouseButton1Down", function()
 		displayPopup:SetOpen(not displayPopup.IsOpen)
@@ -6008,6 +6067,19 @@ vorelis.Window = function(self, options)
 		end
 
 		return vorelis.KeybindsHidden
+	end)
+	createHideRow(95, "Hide Username", vorelis.UsernameHidden, function()
+		vorelis.UsernameHidden = not vorelis.UsernameHidden
+
+		local hidden = vorelis.UsernameHidden
+
+		displayNameLabel.Instance.Text = hidden and "Hidden" or LocalPlayer.DisplayName
+		userNameLabel.Instance.Text = hidden and "@hidden" or "@" .. LocalPlayer.Name
+		avatar.Instance.Image = hidden and "" or "rbxthumb://type=AvatarHeadShot&id=" .. LocalPlayer.UserId .. "&w=48&h=48"
+		avatar.Instance.BackgroundTransparency = hidden and 0 or 1
+		avatar.Instance.BackgroundColor3 = vorelis.Theme.Element
+
+		return hidden
 	end)
 	items.SettingsHit:Connect("MouseButton1Down", function()
 		settingsPopup:SetOpen(not settingsPopup.IsOpen)
