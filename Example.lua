@@ -5,7 +5,7 @@ local Library = loadstring(game:HttpGet(repo .. "Main.lua"), "=Main")()
 local Players = game:GetService("Players")
 local Teams = game:GetService("Teams")
 
-local Window = Library:Window({ Name = "mspaint" })
+local Window = Library:Window({ Name = "Vorelis" })
 Window:Watermark()
 
 local Tabs = {
