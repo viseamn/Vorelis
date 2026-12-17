@@ -112,14 +112,14 @@ return function(vorelis)
 
 	vorelis:UpdateThemeDerived()
 
-	vorelis.AddToTheme = function(p48, p49)
-		local Instance_ = p48.Instance
-		local t2 = {
+	vorelis.AddToTheme = function(self, properties)
+		local Instance_ = self.Instance
+		local entry = {
 			Item = Instance_,
-			Properties = p49
+			Properties = properties
 		}
 
-		for k, v in p49, nil, nil do
+		for k, v in properties, nil, nil do
 			if type(v) == "string" then
 				Instance_[k] = vorelis.Theme[v]
 			else
@@ -127,34 +127,34 @@ return function(vorelis)
 			end
 		end
 
-		table.insert(vorelis.ThemingStuff, t2)
-		vorelis.ThemeMap[Instance_] = t2
+		table.insert(vorelis.ThemingStuff, entry)
+		vorelis.ThemeMap[Instance_] = entry
 
-		return p48
+		return self
 	end
-	vorelis.ChangeItemTheme = function(p50, p51)
-		local Instance_ = p50.Instance
+	vorelis.ChangeItemTheme = function(self, properties)
+		local Instance_ = self.Instance
 
 		if not vorelis.ThemeMap[Instance_] then
 			return
 		end
 
-		vorelis.ThemeMap[Instance_].Properties = p51
+		vorelis.ThemeMap[Instance_].Properties = properties
 	end
-	vorelis.RegisterGradient = function(p52, p53)
-		p53.Color = ColorSequence.new({
+	vorelis.RegisterGradient = function(self, gradient)
+		gradient.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, vorelis.Theme.Accent),
 			ColorSequenceKeypoint.new(1, vorelis.Theme.AccentDark)
 		})
-		table.insert(vorelis.AccentGradients, p53)
+		table.insert(vorelis.AccentGradients, gradient)
 	end
 	vorelis.ApplyThemeInstant = function()
 		for _, v in vorelis.ThemingStuff, nil, nil do
-			for k, v12 in v.Properties, nil, nil do
-				if type(v12) == "string" then
-					v.Item[k] = vorelis.Theme[v12]
-				elseif type(v12) == "function" then
-					v.Item[k] = v12()
+			for k, themeKey in v.Properties, nil, nil do
+				if type(themeKey) == "string" then
+					v.Item[k] = vorelis.Theme[themeKey]
+				elseif type(themeKey) == "function" then
+					v.Item[k] = themeKey()
 				end
 			end
 		end
@@ -166,28 +166,28 @@ return function(vorelis)
 			})
 		end
 	end
-	vorelis.SetAccent = function(p54, p55)
-		vorelis.Theme.Accent = p55
-		vorelis.Theme.Ripple = p55:Lerp(Color3.new(1, 1, 1), 0.1)
+	vorelis.SetAccent = function(self, color)
+		vorelis.Theme.Accent = color
+		vorelis.Theme.Ripple = color:Lerp(Color3.new(1, 1, 1), 0.1)
 		vorelis:UpdateThemeDerived()
 		vorelis.ThemeDirty = true
 	end
-	vorelis.SetPreset = function(p56, p57)
-		local v83 = vorelis.Presets[p57]
+	vorelis.SetPreset = function(self, presetName)
+		local preset = vorelis.Presets[presetName]
 
-		if not v83 then
+		if not preset then
 			return
 		end
 
-		for k, v in v83, nil, nil do
+		for k, v in preset, nil, nil do
 			vorelis.Theme[k] = v
 		end
 
 		vorelis:UpdateThemeDerived()
 		vorelis.ThemeDirty = true
 	end
-	vorelis.SetThemeColor = function(p58, p59, p60)
-		vorelis.Theme[p59] = p60
+	vorelis.SetThemeColor = function(self, key, color)
+		vorelis.Theme[key] = color
 		vorelis:UpdateThemeDerived()
 		vorelis.ThemeDirty = true
 	end

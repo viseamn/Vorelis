@@ -8,54 +8,54 @@ return function(vorelis)
 		makefolder(vorelis.ConfigFolder)
 	end
 
-	vorelis.GetConfig = function(p149, p150)
-		local t9 = {}
+	vorelis.GetConfig = function(self, created)
+		local config = {}
 
 		for k, v in vorelis.Flags, nil, nil do
 			if typeof(v) == "Color3" then
-				t9[k] = {
+				config[k] = {
 					__color = v:ToHex()
 				}
 			else
-				t9[k] = v
+				config[k] = v
 			end
 		end
 
-		local t10 = {}
+		local themeColors = {}
 
 		for _, v in vorelis.ThemeKeys, nil, nil do
-			t10[v] = vorelis.Theme[v]:ToHex()
+			themeColors[v] = vorelis.Theme[v]:ToHex()
 		end
 
-		t10.Accent = vorelis.Theme.Accent:ToHex()
-		t9.__theme = t10
-		t9.__created = p150 or os.date("%d.%m.%Y")
+		themeColors.Accent = vorelis.Theme.Accent:ToHex()
+		config.__theme = themeColors
+		config.__created = created or os.date("%d.%m.%Y")
 
-		return HttpService:JSONEncode(t9)
+		return HttpService:JSONEncode(config)
 	end
-	vorelis.LoadConfig = function(p151, p152)
-		local data = HttpService:JSONDecode(p152)
+	vorelis.LoadConfig = function(self, json)
+		local data = HttpService:JSONDecode(json)
 
 		vorelis.Silent = true
 
 		for k, v in data, nil, nil do
-			local v259 = vorelis.SetFlags[k]
+			local setFlag = vorelis.SetFlags[k]
 
-			if v259 then
+			if setFlag then
 				if type(v) == "table" and v.__color then
-					v259(Color3.fromHex(v.__color), v.__alpha)
+					setFlag(Color3.fromHex(v.__color), v.__alpha)
 				else
-					v259(v)
+					setFlag(v)
 				end
 			end
 		end
 
 		if type(data.__theme) == "table" then
 			for k, v in data.__theme, nil, nil do
-				local ok3, result3 = pcall(Color3.fromHex, v)
+				local ok, color = pcall(Color3.fromHex, v)
 
-				if ok3 then
-					vorelis.Theme[k] = result3
+				if ok then
+					vorelis.Theme[k] = color
 				end
 			end
 
