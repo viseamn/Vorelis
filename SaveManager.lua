@@ -28,6 +28,8 @@ return function(vorelis)
 		end
 
 		themeColors.Accent = vorelis.Theme.Accent:ToHex()
+		themeColors.Ripple = vorelis.Theme.Ripple:ToHex()
+		config.__preset = vorelis.PresetName
 		config.__theme = themeColors
 		config.__created = created or os.date("%d.%m.%Y")
 
@@ -38,14 +40,20 @@ return function(vorelis)
 
 		vorelis.Silent = true
 
+		if data.__preset then
+			vorelis:SetPreset(data.__preset)
+		end
+
 		for k, v in data, nil, nil do
 			local setFlag = vorelis.SetFlags[k]
 
 			if setFlag then
 				if type(v) == "table" and v.__color then
-					setFlag(Color3.fromHex(v.__color), v.__alpha)
+					pcall(function()
+						setFlag(Color3.fromHex(v.__color), v.__alpha)
+					end)
 				else
-					setFlag(v)
+					pcall(setFlag, v)
 				end
 			end
 		end

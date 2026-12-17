@@ -8,7 +8,7 @@ return function(vorelis)
 		Selected = Color3.fromRGB(25, 24, 26),
 		Line = Color3.fromRGB(29, 29, 37),
 		Text = Color3.fromRGB(255, 255, 255),
-		DimText = Color3.fromRGB(84, 86, 101),
+		DimText = Color3.fromRGB(134, 136, 153),
 		Accent = Color3.fromRGB(134, 134, 255),
 		Ripple = Color3.fromRGB(146, 146, 255)
 	}
@@ -22,7 +22,7 @@ return function(vorelis)
 			Selected = Color3.fromRGB(25, 24, 26),
 			Line = Color3.fromRGB(29, 29, 37),
 			Text = Color3.fromRGB(255, 255, 255),
-			DimText = Color3.fromRGB(84, 86, 101),
+			DimText = Color3.fromRGB(134, 136, 153),
 			Accent = Color3.fromRGB(134, 134, 255),
 			Ripple = Color3.fromRGB(146, 146, 255)
 		},
@@ -35,7 +35,7 @@ return function(vorelis)
 			Selected = Color3.fromRGB(28, 23, 25),
 			Line = Color3.fromRGB(37, 29, 33),
 			Text = Color3.fromRGB(255, 245, 247),
-			DimText = Color3.fromRGB(120, 92, 100),
+			DimText = Color3.fromRGB(168, 140, 148),
 			Accent = Color3.fromRGB(245, 93, 97),
 			Ripple = Color3.fromRGB(255, 120, 124)
 		},
@@ -48,7 +48,7 @@ return function(vorelis)
 			Selected = Color3.fromRGB(21, 26, 34),
 			Line = Color3.fromRGB(28, 35, 46),
 			Text = Color3.fromRGB(235, 242, 255),
-			DimText = Color3.fromRGB(92, 106, 128),
+			DimText = Color3.fromRGB(136, 150, 172),
 			Accent = Color3.fromRGB(64, 156, 255),
 			Ripple = Color3.fromRGB(96, 176, 255)
 		},
@@ -61,7 +61,7 @@ return function(vorelis)
 			Selected = Color3.fromRGB(21, 28, 24),
 			Line = Color3.fromRGB(28, 40, 34),
 			Text = Color3.fromRGB(236, 248, 242),
-			DimText = Color3.fromRGB(94, 118, 105),
+			DimText = Color3.fromRGB(134, 162, 147),
 			Accent = Color3.fromRGB(60, 220, 140),
 			Ripple = Color3.fromRGB(100, 235, 165)
 		},
@@ -74,7 +74,7 @@ return function(vorelis)
 			Selected = Color3.fromRGB(29, 26, 20),
 			Line = Color3.fromRGB(43, 38, 29),
 			Text = Color3.fromRGB(255, 248, 235),
-			DimText = Color3.fromRGB(126, 114, 92),
+			DimText = Color3.fromRGB(164, 152, 128),
 			Accent = Color3.fromRGB(240, 180, 60),
 			Ripple = Color3.fromRGB(250, 200, 95)
 		}
@@ -172,6 +172,13 @@ return function(vorelis)
 		vorelis:UpdateThemeDerived()
 		vorelis.ThemeDirty = true
 	end
+	vorelis.PresetName = "Vorelis"
+	vorelis.PresetListeners = {}
+
+	vorelis.OnPresetChanged = function(self, listener)
+		table.insert(vorelis.PresetListeners, listener)
+	end
+
 	vorelis.SetPreset = function(self, presetName)
 		local preset = vorelis.Presets[presetName]
 
@@ -185,6 +192,11 @@ return function(vorelis)
 
 		vorelis:UpdateThemeDerived()
 		vorelis.ThemeDirty = true
+		vorelis.PresetName = presetName
+
+		for _, listener in vorelis.PresetListeners do
+			vorelis:SafeCall(listener, presetName)
+		end
 	end
 	vorelis.SetThemeColor = function(self, key, color)
 		vorelis.Theme[key] = color

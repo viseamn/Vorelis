@@ -74,12 +74,13 @@ local function setIcon(imageObject, iconName)
 end
 local function getTextBounds(text, textSize, maxWidth, font)
 	local ok, bounds = pcall(function()
-		return TextService:GetTextBoundsAsync({
-			Text = text,
-			Font = font,
-			Size = textSize,
-			Width = maxWidth
-		})
+		local params = Instance.new("GetTextBoundsParams")
+		params.Text = text
+		params.Font = font
+		params.Size = textSize
+		params.Width = maxWidth
+
+		return TextService:GetTextBoundsAsync(params)
 	end)
 
 	if ok and bounds then
@@ -110,6 +111,7 @@ loadModule("ThemeManager")
 loadModule("SaveManager")
 
 vorelis.Flags = {}
+vorelis.Toggles = {}
 vorelis.SetFlags = {}
 vorelis.Connections = {}
 vorelis.Threads = {}
@@ -510,6 +512,14 @@ vorelis.MakeDraggable = function(self, frame, handle)
 	end)
 end
 vorelis.Unload = function()
+	vorelis.Silent = true
+
+	for _, toggle in vorelis.Toggles or {} do
+		if toggle.Value then
+			pcall(toggle.Set, toggle, false, true)
+		end
+	end
+
 	for _, v in vorelis.Connections, nil, nil do
 		v:Disconnect()
 	end
@@ -627,11 +637,11 @@ vorelis.SetDim = function(self, enabled)
 	end
 
 	if vorelis.DimCount > 0 then
-		vorelis:StampResting(vorelis.Dim.Instance, "BackgroundTransparency", 0.65)
+		vorelis:StampResting(vorelis.Dim.Instance, "BackgroundTransparency", 0.82)
 		vorelis.Dim.Instance.Parent = window.Items.MainFrame.Instance
 		vorelis.Dim.Instance.Visible = true
 		vorelis:Tween({
-			BackgroundTransparency = 0.65
+			BackgroundTransparency = 0.82
 		}, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), vorelis.Dim.Instance)
 	else
 		vorelis:StampResting(vorelis.Dim.Instance, "BackgroundTransparency", 1)
@@ -732,20 +742,63 @@ vorelis:Connect(UserInputService.InputEnded, function(input)
 	end
 end)
 
-local function updateScale()
-	local UserScale = vorelis.UserScale
+local function getWindowWidth(window)
+	return vorelis.WindowWidth + (window.SidePanelExpanded and vorelis.SidePanelWidth or 0)
+end
 
-	if isTouchOnly and workspace.CurrentCamera then
-		local ViewportSize = workspace.CurrentCamera.ViewportSize
+local function getFittedScale()
+	local scale = vorelis.UserScale
+	local camera = workspace.CurrentCamera
 
-		UserScale *= math.clamp(math.min(ViewportSize.X * 0.7 / vorelis.WindowWidth, ViewportSize.Y * 0.7 / vorelis.WindowHeight), 0.3, 0.72)
+	if not camera then
+		return scale
 	end
 
-	vorelis.UIScale.Instance.Scale = UserScale
+	local ViewportSize = camera.ViewportSize
 
-	for _, v in vorelis.Windows, nil, nil do
-		if v.Center then
-			v:Center()
+	if isTouchOnly then
+		scale *= math.clamp(math.min(ViewportSize.X * 0.7 / vorelis.WindowWidth, ViewportSize.Y * 0.7 / vorelis.WindowHeight), 0.3, 0.72)
+	end
+
+	for _, window in vorelis.Windows, nil, nil do
+		scale = math.min(scale, ViewportSize.X * 0.98 / getWindowWidth(window), ViewportSize.Y * 0.95 / vorelis.WindowHeight)
+	end
+
+	return math.max(scale, 0.3)
+end
+
+local function getScreenCenter(frame)
+	return frame.AbsolutePosition + frame.AbsoluteSize / 2 - frame.Parent.AbsolutePosition
+end
+
+local function getClampedPosition(frame, center, width, scale)
+	local size = Vector2.new(width, vorelis.WindowHeight) * scale
+	local parentSize = frame.Parent.AbsoluteSize
+	local x = math.clamp(center.X, size.X / 2, math.max(size.X / 2, parentSize.X - size.X / 2))
+	local y = math.clamp(center.Y, size.Y / 2, math.max(size.Y / 2, parentSize.Y - size.Y / 2))
+
+	return UDim2.fromOffset(x / scale, y / scale)
+end
+
+local function updateScale(keepPosition)
+	local scale = getFittedScale()
+	local centers = {}
+
+	if keepPosition then
+		for _, window in vorelis.Windows, nil, nil do
+			centers[window] = getScreenCenter(window.Items.MainFrame.Instance)
+		end
+	end
+
+	vorelis.UIScale.Instance.Scale = scale
+
+	for _, window in vorelis.Windows, nil, nil do
+		if centers[window] then
+			local frame = window.Items.MainFrame.Instance
+
+			frame.Position = getClampedPosition(frame, centers[window], getWindowWidth(window), scale)
+		elseif window.Center then
+			window:Center()
 		end
 	end
 end
@@ -758,9 +811,22 @@ vorelis.CloseAllPopups = function()
 	end
 end
 vorelis.SetUIScale = function(self, scale)
+	local closing = {}
+
+	for popup in vorelis.OpenFrames, nil, nil do
+		table.insert(closing, popup)
+	end
+
 	vorelis.UserScale = scale
 	vorelis:CloseAllPopups()
-	updateScale()
+
+	for _, popup in closing do
+		if popup.Frame then
+			popup.Frame.Instance.Visible = false
+		end
+	end
+
+	updateScale(true)
 end
 updateScale()
 vorelis:Connect(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), function()
@@ -903,6 +969,7 @@ local function createScroll(options)
 		Name = "\0",
 		BackgroundTransparency = 1,
 		ScrollBarThickness = 0,
+		ScrollBarImageTransparency = 1,
 		Selectable = false,
 		Active = true,
 		AutomaticCanvasSize = options.AutoCanvas and Enum.AutomaticSize.Y or Enum.AutomaticSize.None,
@@ -2026,14 +2093,20 @@ vorelis.ResizeForSidePanel = function(_, window, open)
 		return
 	end
 
+	local frame = window.Items.MainFrame.Instance
+	local center = getScreenCenter(frame)
+	local shift = (open and vorelis.SidePanelWidth or -vorelis.SidePanelWidth) / 2
+
 	window.SidePanelExpanded = open
 
-	local frame = window.Items.MainFrame.Instance
-	local delta = open and vorelis.SidePanelWidth or -vorelis.SidePanelWidth
+	local scale = getFittedScale()
 
 	vorelis:Tween({
-		Size = UDim2.fromOffset(vorelis.WindowWidth + (open and vorelis.SidePanelWidth or 0), vorelis.WindowHeight),
-		Position = frame.Position + UDim2.fromOffset(delta / 2, 0)
+		Scale = scale
+	}, nil, vorelis.UIScale.Instance)
+	vorelis:Tween({
+		Size = UDim2.fromOffset(getWindowWidth(window), vorelis.WindowHeight),
+		Position = getClampedPosition(frame, center + Vector2.new(shift * scale, 0), getWindowWidth(window), scale)
 	}, nil, frame)
 end
 
@@ -2984,6 +3057,7 @@ vorelis.Toggle = function(self, options)
 		return createKeybind(self, toggle, row, options, nextExtraOffset())
 	end
 	toggle:Set(toggle.Value, true)
+	table.insert(vorelis.Toggles, toggle)
 
 	return toggle
 end
@@ -3490,14 +3564,21 @@ vorelis.Dropdown = function(self, options)
 		updateValue(instant)
 	end
 	dropdown.Refresh = function(self, values)
+		local previous = dropdown.Value
+
 		popup:Clear()
 
 		for _, v in values, nil, nil do
 			popup:AddRow(tostring(v)).Option = v
 		end
 
-		dropdown.Value = Multi and {} or nil
-		updateValue(true)
+		dropdown:Set(previous, true)
+
+		local dropped = if Multi then #dropdown.Value ~= #(previous or {}) else previous ~= nil and dropdown.Value == nil
+
+		if dropped then
+			vorelis:SafeCall(config.Callback, dropdown.Value)
+		end
 	end
 	hitbox:Connect("MouseButton1Down", function()
 		popup.AnchorOverride = nil
@@ -3792,6 +3873,19 @@ vorelis.Paragraph = function(self, options)
 		end
 	}
 end
+vorelis.UseFallbackIcon = function(_, image, icon)
+	local loaded = false
+
+	pcall(function()
+		ContentProvider:PreloadAsync({ toAssetId(icon) }, function(_, status)
+			loaded = status == Enum.AssetFetchStatus.Success
+		end)
+	end)
+
+	if not loaded and image.Instance.Parent then
+		setIcon(image.Instance, "hexagon")
+	end
+end
 vorelis.Window = function(self, options)
 	local config = options or {}
 	local window = {
@@ -3860,6 +3954,9 @@ vorelis.Window = function(self, options)
 		Z = 3
 	})
 	items.HubName.Instance.FontFace = vorelis.TitleFont
+	vorelis:Thread(function()
+		vorelis:UseFallbackIcon(items.HubIcon, window.Icon)
+	end)
 	vorelis:Create("UIPadding", {
 		Parent = items.HubName.Instance,
 		PaddingTop = UDim.new(0, 6)
@@ -4019,7 +4116,7 @@ vorelis.Window = function(self, options)
 	local introTime = 0
 
 	local function layoutBreadcrumb()
-		local X = items.TabInfo.Instance.TextBounds.X
+		local X = items.TabInfo.Instance.TextBounds.X / vorelis:GetScreenScale()
 
 		items.HeaderArrow.Instance.Position = UDim2.fromOffset(225 + X + 12, 65)
 		items.SubInfo.Instance.Position = UDim2.fromOffset(225 + X + 32, 60)
@@ -4994,15 +5091,17 @@ vorelis.Window = function(self, options)
 		local presetRow = presetList:AddRow(v)
 
 		presetRow.Preset = v
-		presetRow:Set(v == "Vorelis", true)
+		presetRow:Set(v == vorelis.PresetName, true)
 	end
+
+	vorelis:OnPresetChanged(function(name)
+		for _, row in presetList.Order, nil, nil do
+			row:Set(row.Preset == name)
+		end
+	end)
 
 	presetList.OnPick = function(row)
 		vorelis:SetPreset(row.Preset)
-
-		for _, v in presetList.Order, nil, nil do
-			v:Set(v == row)
-		end
 	end
 	presetsHitbox:Connect("MouseButton1Down", function()
 		presetList:SetOpen(not presetList.IsOpen)
@@ -5223,15 +5322,20 @@ vorelis.Window = function(self, options)
 	end
 
 	for _, v in vorelis.PresetList, nil, nil do
-		styleList:AddRow(v):Set(v == "Vorelis", true)
+		local row = styleList:AddRow(v)
+
+		row.Preset = v
+		row:Set(v == vorelis.PresetName, true)
 	end
 
-	styleList.OnPick = function(row)
-		for _, v in styleList.Order, nil, nil do
-			v:Set(v == row)
+	vorelis:OnPresetChanged(function(name)
+		for _, row in styleList.Order, nil, nil do
+			row:Set(row.Preset == name)
 		end
+	end)
 
-		vorelis:SetPreset(row.Name)
+	styleList.OnPick = function(row)
+		vorelis:SetPreset(row.Preset)
 	end
 	styleHitbox:Connect("MouseButton1Down", function()
 		styleList:SetOpen(not styleList.IsOpen)
@@ -5330,6 +5434,9 @@ vorelis.Window = function(self, options)
 		})
 
 		barIcon.Instance.LayoutOrder = nextLayoutOrder()
+		vorelis:Thread(function()
+			vorelis:UseFallbackIcon(barIcon, window.Icon)
+		end)
 
 		local barTitle = createText({
 			Parent = bar.Instance,
@@ -5780,6 +5887,8 @@ vorelis.Window = function(self, options)
 			subSection.Hide = function()
 				subSection.Active = false
 				subSection.ShowToken += 1
+				page:CancelFade()
+				page:ResetFade()
 
 				for _, v in columns, nil, nil do
 					for _, section in v.Sections, nil, nil do
@@ -5789,31 +5898,23 @@ vorelis.Window = function(self, options)
 					end
 				end
 
-				page:FadeDescendants(false, function()
-					if subSection.Active then
-						return
-					end
+				for _, v in columns, nil, nil do
+					for _, section in v.Sections, nil, nil do
+						section.Label.Instance.TextTransparency = 0
+						section.Frame.Instance.BackgroundTransparency = 0
 
-					page:ResetFade()
+						for _, divider in section.Dividers, nil, nil do
+							divider.Instance.BackgroundTransparency = 0
+						end
 
-					for _, v in columns, nil, nil do
-						for _, section in v.Sections, nil, nil do
-							section.Label.Instance.TextTransparency = 0
-							section.Frame.Instance.BackgroundTransparency = 0
-
-							for _, divider in section.Dividers, nil, nil do
-								divider.Instance.BackgroundTransparency = 0
-							end
-
-							for _, row in section.Rows, nil, nil do
-								row.Object.Instance.Visible = true
-								row.Object.Instance.Position = UDim2.fromOffset(0, row.Y)
-							end
+						for _, row in section.Rows, nil, nil do
+							row.Object.Instance.Visible = true
+							row.Object.Instance.Position = UDim2.fromOffset(0, row.Y)
 						end
 					end
+				end
 
-					page.Instance.Parent = vorelis.UnusedHolder.Instance
-				end)
+				page.Instance.Parent = vorelis.UnusedHolder.Instance
 			end
 			subSection.Section = function(self, options)
 				local config = options or {}

@@ -235,7 +235,7 @@ KeyGroup:Button({
 local SettingsPage = Tabs.Settings:SubSection({ Name = "Menu" })
 local MenuGroup = SettingsPage:Section({ Name = "Menu", Side = "Left" })
 
-MenuGroup:Dropdown({
+local ThemeDropdown = MenuGroup:Dropdown({
 	Name = "Theme",
 	Options = Library.PresetList,
 	Default = "Vorelis",
@@ -243,6 +243,9 @@ MenuGroup:Dropdown({
 		Library:SetPreset(Value)
 	end,
 })
+Library:OnPresetChanged(function(name)
+	ThemeDropdown:Set(name, true)
+end)
 
 MenuGroup:Dropdown({
 	Name = "Menu keybind",
