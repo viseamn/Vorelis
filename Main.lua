@@ -1148,6 +1148,8 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 			if open then
 				popup.Attached = popup.IsAttached and popup.IsAttached()
 
+				local currentHeight = frame.Instance.Parent == vorelis.Holder.Instance and frame.Instance.Visible and frame.Instance.Size.Y.Offset or 0
+
 				if popup.FullSize then
 					frame.Instance.Size = popup.FullSize
 					popup.FullSize = nil
@@ -1163,7 +1165,7 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 				openedAt = os.clock()
 				frame.Instance.Parent = vorelis.Holder.Instance
 				frame.Instance.Position = getPosition(popup.Attached and -1 or 8)
-				frame.Instance.Size = UDim2.new(size.X.Scale, size.X.Offset, 0, 0)
+				frame.Instance.Size = UDim2.new(size.X.Scale, size.X.Offset, 0, currentHeight)
 				frame.Instance.Visible = true
 				vorelis.TouchShields[frame.Instance] = zIndex
 				popup.DidDim = not popup.NoDim and not popup.Attached
@@ -1571,8 +1573,8 @@ end
 local function createSwatch(parent, position, zIndex)
 	local box = createFrame({
 		Parent = parent,
-		Pos = position + UDim2.fromOffset(3, 3),
-		Size = UDim2.fromOffset(15, 15),
+		Pos = position + UDim2.fromOffset(3, 2),
+		Size = UDim2.fromOffset(17, 17),
 		Round = 3,
 		Z = zIndex
 	})
@@ -2136,7 +2138,7 @@ local function createSubPopup(section, row, arrowY, arrowOffset)
 		ImageColor3 = vorelis.Theme.DimText,
 		Rotation = 270,
 		BackgroundTransparency = 1,
-		Position = UDim2.new(1, -rightOffset, 0, arrowY),
+		Position = UDim2.new(1, -rightOffset - 3, 0, arrowY),
 		Size = UDim2.fromOffset(13, 9),
 		ZIndex = ZIndex + 5,
 		BorderSizePixel = 0
@@ -2235,8 +2237,19 @@ vorelis.CloseSidePanel = function(_, window, keepWidth)
 	if panel then
 		window.SidePanel = nil
 		vorelis:CloseAllPopups()
-		panel.Frame.Instance.Visible = false
-		panel.Frame.Instance.Parent = vorelis.UnusedHolder.Instance
+
+		local function hide()
+			if window.SidePanel ~= panel then
+				panel.Frame.Instance.Visible = false
+				panel.Frame.Instance.Parent = vorelis.UnusedHolder.Instance
+			end
+		end
+
+		if keepWidth then
+			hide()
+		else
+			task.delay(vorelis.Animation.Time, hide)
+		end
 		panel.Gear.ImageColor3 = vorelis.Theme.DimText
 		panel.GearItem:ChangeItemTheme({
 			ImageColor3 = "DimText"
@@ -2261,7 +2274,7 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 		AutoButtonColor = false,
 		ImageColor3 = vorelis.Theme.DimText,
 		BackgroundTransparency = 1,
-		Position = UDim2.new(1, -gearOffset - 2, 0, 11),
+		Position = UDim2.new(1, -gearOffset - 4, 0, 11),
 		Size = UDim2.fromOffset(15, 15),
 		ZIndex = ZIndex + 5,
 		BorderSizePixel = 0
@@ -2395,6 +2408,11 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 	end
 
 	gearItem:Connect("MouseButton1Down", function()
+		if os.clock() < (window.GearReadyAt or 0) then
+			return
+		end
+
+		window.GearReadyAt = os.clock() + vorelis.Animation.Time + 0.1
 		panel:SetOpen(window.SidePanel ~= panel)
 	end)
 	return panel
@@ -2707,7 +2725,7 @@ local function createKeybind(section, toggle, row, options, rightOffset)
 		AutoButtonColor = false,
 		ImageColor3 = vorelis.Theme.DimText,
 		BackgroundTransparency = 1,
-		Position = UDim2.new(1, -rightOffset - 2, 0, 11),
+		Position = UDim2.new(1, -rightOffset - 4, 0, 11),
 		Size = UDim2.fromOffset(15, 15),
 		ZIndex = ZIndex + 5,
 		BorderSizePixel = 0

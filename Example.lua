@@ -209,6 +209,49 @@ Extra1:Toggle({ Name = "Tab1 Toggle", Flag = "Tab1Toggle" })
 local Extra2 = MainPage:Section({ Name = "Tab 2", Side = "Right" })
 Extra2:Toggle({ Name = "Tab2 Toggle", Flag = "Tab2Toggle" })
 
+local TestPage = Tabs.Main:SubSection({ Name = "Test" })
+
+local Pickers = TestPage:Section({ Name = "Color pickers", Side = "Left" })
+Pickers:Colorpicker({ Name = "Opaque", Flag = "TestOpaque", Default = Color3.fromRGB(255, 80, 80) })
+Pickers:Colorpicker({ Name = "Half transparent", Flag = "TestHalf", Default = Color3.fromRGB(80, 160, 255), Alpha = 0.5 })
+Pickers:Colorpicker({ Name = "Black", Flag = "TestBlack", Default = Color3.new(0, 0, 0) })
+Pickers:Colorpicker({ Name = "A color picker with a very long name to truncate", Default = Color3.new(1, 1, 1) })
+
+local Icons = TestPage:Section({ Name = "Icon alignment", Side = "Left" })
+Icons:Toggle({ Name = "Keybind", Flag = "TestKey" }):Keybind({ Default = Enum.KeyCode.F, Mode = "Toggle" })
+local ExtraOnly = Icons:Toggle({ Name = "Extra menu", Flag = "TestExtra" }):Extra()
+ExtraOnly:Toggle({ Name = "Nested toggle", Flag = "TestNested" })
+ExtraOnly:Slider({ Name = "Nested slider", Flag = "TestNestedSlider", Min = 0, Max = 10, Default = 4 })
+ExtraOnly:Dropdown({ Name = "Nested dropdown", Options = { "One", "Two", "Three" }, Default = "One" })
+ExtraOnly:Colorpicker({ Name = "Nested color", Flag = "TestNestedColor", Default = Color3.fromRGB(255, 200, 0) })
+local SettingsOnly = Icons:Toggle({ Name = "Second settings panel", Flag = "TestPanel" })
+local SecondPanel = SettingsOnly:Settings({ Name = "Second panel", Description = "Switch between two panels" })
+local SecondCard = SecondPanel:Section({ Name = "Options" })
+SecondCard:Colorpicker({ Name = "Panel color", Flag = "TestPanelColor", Default = Color3.fromRGB(160, 100, 255) })
+SecondCard:RangeSlider({ Name = "Panel range", Flag = "TestPanelRange", Min = 0, Max = 50, DefaultMin = 10, DefaultMax = 30 })
+local Both = Icons:Toggle({ Name = "Keybind and extra", Flag = "TestBoth" })
+Both:Keybind({ Default = Enum.KeyCode.G, Mode = "Hold" })
+Both:Extra():Toggle({ Name = "Option", Flag = "TestBothOption" })
+Icons:Colorpicker({ Name = "Picker under toggles", Default = Color3.fromRGB(0, 200, 150) })
+Icons:Button({ Name = "Button with extra" }):Extra():Toggle({ Name = "Button option", Flag = "TestButtonOption" })
+
+local Inputs = TestPage:Section({ Name = "Inputs", Side = "Right" })
+Inputs:Slider({ Name = "Negative range", Min = -50, Max = 50, Default = 0 })
+Inputs:Slider({ Name = "Small steps", Min = 0, Max = 1, Float = 0.01, Default = 0.25, Suffix = "s" })
+Inputs:Dropdown({ Name = "Empty dropdown", Options = {} })
+Inputs:Dropdown({ Name = "Long option names", Options = { "A very long option name that should be truncated in the list", "Short" } })
+Inputs:Textbox({ Name = "Empty textbox", Placeholder = "Type here" })
+Inputs:Button({
+	Name = "Long notification",
+	Callback = function()
+		Library:Notification({
+			Name = "Notification",
+			Description = "This text is long enough to wrap over several lines, so the card has to grow with it.",
+			Duration = 6,
+		})
+	end,
+})
+
 local KeyPage = Tabs.Key:SubSection({ Name = "Key", OneColumn = true })
 local KeyGroup = KeyPage:Section({ Name = "Key: Banana" })
 
