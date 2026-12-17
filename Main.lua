@@ -1121,7 +1121,7 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 		GroupTransparency = 1,
 		ZIndex = zIndex
 	}).Instance
-	local popupTween = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local popupTween = TweenInfo.new(0.24, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 
 	local function fitGroup()
 		local size = frame.Instance.Size
@@ -1194,9 +1194,9 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 					frame.Instance.Parent = vorelis.Holder.Instance
 					frame.Instance.Position = getPosition(-1)
 					frame.Instance.Size = UDim2.new(size.X.Scale, size.X.Offset, 0, currentHeight)
-					frame:Tween({
+					vorelis:Tween({
 						Size = size
-					})
+					}, popupTween, frame.Instance)
 				else
 					local reopening = group.Parent == vorelis.Holder.Instance
 
@@ -1259,7 +1259,7 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 					local hiding = vorelis:Tween({
 						GroupTransparency = 1,
 						Position = UDim2.new(group.Position.X.Scale, group.Position.X.Offset, group.Position.Y.Scale, group.Position.Y.Offset - 4)
-					}, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.In), group)
+					}, TweenInfo.new(0.18, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), group)
 
 					hiding.Completed:Once(function()
 						if generation ~= current then
@@ -1285,7 +1285,7 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 
 				local closing = vorelis:Tween({
 					Size = UDim2.new(size.X.Scale, size.X.Offset, 0, 0)
-				}, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), frame.Instance)
+				}, TweenInfo.new(0.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), frame.Instance)
 
 				local watcher
 
@@ -2277,13 +2277,13 @@ end
 vorelis.SidePanelWidth = 280
 vorelis.SidePanelGap = 8
 
-local panelTween = TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+local panelTween = TweenInfo.new(0.36, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 
 local function placeSidePanel(frame, visible, onHidden)
 	local shown = vorelis.WindowWidth + vorelis.SidePanelGap
 	local tween = vorelis:Tween({
 		GroupTransparency = visible and 0 or 1,
-		Position = UDim2.fromOffset(visible and shown or shown - 24, 0)
+		Position = UDim2.fromOffset(visible and shown or shown + 28, 0)
 	}, panelTween, frame.Instance)
 
 	if onHidden then
@@ -2393,7 +2393,7 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		GroupTransparency = 1,
-		Position = UDim2.fromOffset(vorelis.WindowWidth + vorelis.SidePanelGap - 24, 0),
+		Position = UDim2.fromOffset(vorelis.WindowWidth + vorelis.SidePanelGap + 28, 0),
 		Size = UDim2.new(0, panelWidth - vorelis.SidePanelGap, 1, 0),
 		ZIndex = 2
 	})
