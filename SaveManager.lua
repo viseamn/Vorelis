@@ -89,7 +89,6 @@ return function(vorelis)
 		return names
 	end
 
-	-- Overwrites an existing config and keeps its creation date.
 	vorelis.SaveConfig = function(_, name)
 		local path = vorelis:ConfigPath(name)
 		local created

@@ -192,7 +192,6 @@ return function(vorelis)
 		vorelis.ThemeDirty = true
 	end
 
-	-- Call after vorelis.Connect is defined.
 	vorelis.StartThemeWatcher = function()
 		vorelis:Connect(cloneref(game:GetService("RunService")).Heartbeat, function()
 			if vorelis.ThemeDirty then

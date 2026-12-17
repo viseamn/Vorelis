@@ -99,7 +99,6 @@ if isfolder and not isfolder(vorelis.Directory) then
 	makefolder(vorelis.Directory)
 end
 
--- Modules are read from the executor workspace, or over HTTP when VorelisBaseUrl is set.
 local function loadModule(name)
 	local baseUrl = getgenv().VorelisBaseUrl
 	local source = baseUrl and game:HttpGet(baseUrl .. name .. ".lua") or readfile(vorelis.Directory .. "/" .. name .. ".lua")
@@ -129,7 +128,6 @@ vorelis.WatermarkHidden = false
 vorelis.KeybindsHidden = false
 vorelis.KeybindPinned = true
 vorelis.AssetsFolder = "Vorelis/Assets"
-
 
 if isfolder and not isfolder(vorelis.AssetsFolder) then
 	makefolder(vorelis.AssetsFolder)
@@ -1906,7 +1904,8 @@ local function v283(p155, p156, p157, p158)
 	p155.Frame = p156
 	p155.Rows = {}
 	p155.Dividers = {}
-	p155.NextY = 0
+	p155.NextY = 4
+	p155.Height = 8
 	p155.RowCount = 0
 	p155.PrevNoDivider = false
 	p155.AddRow = function(p159, p160, p161)
@@ -1939,7 +1938,8 @@ local function v283(p155, p156, p157, p158)
 		p155.NextY += p160
 		p155.RowCount += 1
 		p155.PrevNoDivider = p161 or false
-		p158(p155.NextY)
+		p155.Height = p155.NextY + 4
+		p158(p155.Height)
 
 		return v286
 	end
@@ -2021,7 +2021,6 @@ end
 
 vorelis.SidePanelWidth = 280
 
--- Widens the window to the right while keeping its left edge in place.
 vorelis.ResizeForSidePanel = function(_, window, open)
 	if (window.SidePanelExpanded or false) == open then
 		return
@@ -2061,7 +2060,7 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 	local config = options or {}
 	local window = section.SubSection.Window
 	local panelWidth = vorelis.SidePanelWidth
-	local cardWidth = panelWidth - 20
+	local cardWidth = panelWidth - 30
 	local ZIndex = row.Instance.ZIndex
 
 	local gearItem = vorelis:Create("ImageButton", {
@@ -2099,8 +2098,8 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 		Parent = frame.Instance,
 		Text = config.Name or section.NameText,
 		TextSize = 18,
-		Pos = UDim2.fromOffset(14, 15),
-		Size = UDim2.new(1, -90, 0, 20),
+		Pos = UDim2.fromOffset(15, 15),
+		Size = UDim2.new(1, -30, 0, 20),
 		Truncate = true,
 		Z = 3
 	})
@@ -2108,36 +2107,12 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 		Parent = frame.Instance,
 		Text = config.Description or "",
 		TextSize = 12,
-		Pos = UDim2.fromOffset(14, 40),
-		Size = UDim2.new(1, -24, 0, 16),
+		Pos = UDim2.fromOffset(15, 38),
+		Size = UDim2.new(1, -30, 0, 16),
 		Color = "DimText",
 		Truncate = true,
 		Z = 3
 	})
-
-	local done = v140({
-		Parent = frame.Instance,
-		Pos = UDim2.new(1, -68, 0, 12),
-		Size = UDim2.fromOffset(56, 26),
-		Color = "Accent",
-		Round = 6,
-		Z = 3
-	})
-	local doneLabel = v142({
-		Parent = done.Instance,
-		Text = "Done",
-		TextSize = 13,
-		Size = UDim2.new(1, 0, 1, 0),
-		Align = Enum.TextXAlignment.Center,
-		Z = 4
-	})
-
-	doneLabel:ChangeItemTheme({
-		TextColor3 = function()
-			return Color3.new(0, 0, 0)
-		end
-	})
-	doneLabel.Instance.TextColor3 = Color3.new(0, 0, 0)
 
 	local scroll = v150({
 		Parent = frame.Instance,
@@ -2157,9 +2132,9 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 		local y = 0
 
 		for _, card in panel.Sections do
-			card.Label.Instance.Position = UDim2.fromOffset(12, y)
-			card.Card.Instance.Position = UDim2.fromOffset(10, y + 25)
-			y += 25 + card.NextY + 16
+			card.Label.Instance.Position = UDim2.fromOffset(17, y)
+			card.Card.Instance.Position = UDim2.fromOffset(15, y + 25)
+			y += 25 + card.Height + 16
 		end
 
 		scroll.Instance.CanvasSize = UDim2.fromOffset(0, y)
@@ -2228,10 +2203,6 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 	gearItem:Connect("MouseButton1Down", function()
 		panel:SetOpen(window.SidePanel ~= panel)
 	end)
-	v147(done.Instance, 5):Connect("MouseButton1Down", function()
-		panel:SetOpen(false)
-	end)
-
 	return panel
 end
 
@@ -2966,7 +2937,7 @@ vorelis.Toggle = function(p206, p207)
 		Value = v349.Default or false,
 		Name = v349.Name or "Toggle"
 	}
-	local n9 = 27
+	local n9 = 5
 
 	local function v357()
 		n9 += 22
@@ -3561,7 +3532,7 @@ vorelis.Textbox = function(p252, p253)
 		Flag = v461.Flag
 	} }
 	local v463 = v461.Name ~= nil
-	local v464 = p252:AddRow(v463 and 58 or 40, v461.NoDivider)
+	local v464 = p252:AddRow(v463 and 64 or 40, v461.NoDivider)
 	local ZIndex = v464.Instance.ZIndex
 	local Width = p252.Width
 	local v467 = v463 and 27 or 5
@@ -5696,12 +5667,12 @@ vorelis.Window = function(p284, p285)
 			t29.Content = v707
 
 			local v708 = math.floor(v505 / 2)
-			local v709 = t29.OneColumn and v505 - 30 or v708 - 22
-			local v710 = t29.OneColumn and 15 or 11
-			local columns = {}
+			local v709 = t29.OneColumn and v505 - 30 or v708 - 20
+						local columns = {}
 
-			local function v712(p332, p333)
+			local function v712(p332, p333, cardX)
 				return {
+					CardX = cardX,
 					Scroll = v150({
 						Parent = v707.Instance,
 						Pos = UDim2.fromOffset(p332, 0),
@@ -5713,10 +5684,10 @@ vorelis.Window = function(p284, p285)
 			end
 
 			if t29.OneColumn then
-				columns[1] = v712(0, v505)
+				columns[1] = v712(0, v505, 15)
 			else
-				columns[1] = v712(0, v708)
-				columns[2] = v712(v708, v708)
+				columns[1] = v712(0, v708, 15)
+				columns[2] = v712(v708, v708, 5)
 			end
 
 			t29.Columns = columns
@@ -5725,9 +5696,9 @@ vorelis.Window = function(p284, p285)
 				local n15 = 6
 
 				for _, v in p334.Sections, nil, nil do
-					v.Label.Instance.Position = UDim2.fromOffset(v710 + 2, n15)
-					v.Frame.Instance.Position = UDim2.fromOffset(v710, n15 + 25)
-					n15 += 25 + v.NextY + 16
+					v.Label.Instance.Position = UDim2.fromOffset(p334.CardX + 2, n15)
+					v.Frame.Instance.Position = UDim2.fromOffset(p334.CardX, n15 + 25)
+					n15 += 25 + v.Height + 16
 				end
 
 				p334.Scroll.Instance.CanvasSize = UDim2.fromOffset(0, n15 + 10)
@@ -5865,7 +5836,7 @@ vorelis.Window = function(p284, p285)
 
 				local v750 = v140({
 					Parent = v748.Scroll.Instance,
-					Pos = UDim2.fromOffset(v710, 25),
+					Pos = UDim2.fromOffset(v748.CardX, 25),
 					Size = UDim2.fromOffset(v709, 0),
 					Color = "Section",
 					Round = 10,
@@ -5873,7 +5844,7 @@ vorelis.Window = function(p284, p285)
 				})
 
 				v283(obj, v750, v709, function()
-					v750.Instance.Size = UDim2.fromOffset(v709, obj.NextY)
+					v750.Instance.Size = UDim2.fromOffset(v709, obj.Height)
 					v713(v748)
 				end)
 				table.insert(v748.Sections, obj)

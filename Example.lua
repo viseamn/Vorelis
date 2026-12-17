@@ -1,13 +1,6 @@
--- Port of Obsidian's Example.lua (https://github.com/deividcomsono/Obsidian, modified from LinoriaLib's example)
--- to the Vorelis API.
--- Obsidian features with no Vorelis equivalent are omitted: tooltips, Disabled, Visible, Risky,
--- labels, dividers, tabboxes, draggable labels and the "Press" keybind mode.
-
-local baseUrl = getgenv().VorelisBaseUrl
-local Library = loadstring(
-	baseUrl and game:HttpGet(baseUrl .. "Main.lua") or readfile("Vorelis/Main.lua"),
-	"=Main"
-)()
+local repo = "https://raw.githubusercontent.com/viseamn/Vorelis/main/"
+getgenv().VorelisBaseUrl = repo
+local Library = loadstring(game:HttpGet(repo .. "Main.lua"), "=Main")()
 
 local Players = game:GetService("Players")
 local Teams = game:GetService("Teams")
@@ -23,7 +16,6 @@ local Tabs = {
 
 local MainPage = Tabs.Main:SubSection({ Name = "General" })
 
--- Toggles
 local LeftGroup = MainPage:Section({ Name = "Groupbox", Side = "Left" })
 
 local MyToggle = LeftGroup:Toggle({
@@ -35,7 +27,6 @@ local MyToggle = LeftGroup:Toggle({
 	end,
 })
 
--- Extra() adds the ">" popup, which holds the two color pickers.
 local ToggleExtra = MyToggle:Extra()
 ToggleExtra:Colorpicker({
 	Name = "Some color1",
@@ -56,7 +47,6 @@ ToggleExtra:Colorpicker({
 
 MyToggle:Set(false)
 
--- Settings() adds the gear that opens the right side panel.
 local PanelToggle = LeftGroup:Toggle({ Name = "Toggle with settings", Flag = "PanelToggle" })
 local Panel = PanelToggle:Settings({ Name = "Toggle settings", Description = "Options shown on the right" })
 local Display = Panel:Section({ Name = "Display" })
@@ -64,7 +54,6 @@ Display:Toggle({ Name = "Show offhand", Flag = "ShowOffhand", Default = true })
 Display:Dropdown({ Name = "Durability", Flag = "Durability", Options = { "Number", "Bar", "Both" }, Default = "Both" })
 Display:Slider({ Name = "Warn below", Flag = "WarnBelow", Min = 0, Max = 100, Default = 20, Suffix = "%" })
 
--- Buttons
 LeftGroup:Button({
 	Name = "Button",
 	Callback = function()
@@ -85,7 +74,6 @@ LeftGroup:Button({
 
 LeftGroup:Paragraph({ Title = "This is a label", Content = "which wraps its text!" })
 
--- Sliders
 local MySlider = LeftGroup:Slider({
 	Name = "This is my slider!",
 	Flag = "MySlider",
@@ -130,7 +118,6 @@ LeftGroup:Colorpicker({
 	end,
 })
 
--- Keybinds are attached to toggles. Mode is "Toggle" or "Hold".
 LeftGroup:Toggle({
 	Name = "Auto lockpick safes",
 	Flag = "KeyPicker",
@@ -145,7 +132,6 @@ LeftGroup2:Paragraph({
 	Content = "This label spans multiple lines! We're gonna run out of UI space...\nJust kidding! Scroll down!\n\n\nHello from below!",
 })
 
--- Dropdowns
 local Dropdowns = MainPage:Section({ Name = "Dropdowns", Side = "Right" })
 
 Dropdowns:Dropdown({
@@ -218,13 +204,11 @@ Dropdowns:Dropdown({
 	end,
 })
 
--- Stands in for Obsidian's tabbox.
 local Extra1 = MainPage:Section({ Name = "Tab 1", Side = "Right" })
 Extra1:Toggle({ Name = "Tab1 Toggle", Flag = "Tab1Toggle" })
 local Extra2 = MainPage:Section({ Name = "Tab 2", Side = "Right" })
 Extra2:Toggle({ Name = "Tab2 Toggle", Flag = "Tab2Toggle" })
 
--- Key system
 local KeyPage = Tabs.Key:SubSection({ Name = "Key", OneColumn = true })
 local KeyGroup = KeyPage:Section({ Name = "Key: Banana" })
 
@@ -248,7 +232,6 @@ KeyGroup:Button({
 	end,
 })
 
--- UI settings. Configs, style presets and menu scale are built into the window header.
 local SettingsPage = Tabs.Settings:SubSection({ Name = "Menu" })
 local MenuGroup = SettingsPage:Section({ Name = "Menu", Side = "Left" })
 
@@ -261,7 +244,6 @@ MenuGroup:Dropdown({
 	end,
 })
 
--- Not flagged, so configs do not overwrite the menu key.
 MenuGroup:Dropdown({
 	Name = "Menu keybind",
 	Options = { "RightControl", "RightShift", "Insert", "End" },
