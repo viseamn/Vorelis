@@ -14,7 +14,9 @@ local Tabs = {
 	Settings = Window:Tab({ Name = "UI Settings", Icon = "settings" }),
 }
 
-local MainPage = Tabs.Main:SubSection({ Name = "General" })
+local MainPage = Tabs.Main:SubSection({ Name = "General", Icon = "zap" })
+
+MainPage:Page({ Name = "Overview", Icon = "layout-grid" })
 
 local LeftGroup = MainPage:Section({ Name = "Groupbox", Side = "Left" })
 
@@ -53,6 +55,17 @@ local Display = Panel:Section({ Name = "Display" })
 Display:Toggle({ Name = "Show offhand", Flag = "ShowOffhand", Default = true })
 Display:Dropdown({ Name = "Durability", Flag = "Durability", Options = { "Number", "Bar", "Both" }, Default = "Both" })
 Display:Slider({ Name = "Warn below", Flag = "WarnBelow", Min = 0, Max = 100, Default = 20, Suffix = "%" })
+local Layout = Panel:Section({ Name = "Layout" })
+Layout:Dropdown({ Style = "Inline", Name = "Anchor", Flag = "PanelAnchor", Options = { "Left", "Center", "Right" }, Default = "Center" })
+Layout:Slider({ Name = "Offset", Flag = "PanelOffset", Min = -200, Max = 200, Default = 0, Suffix = "px" })
+Layout:RangeSlider({ Name = "Visible range", Flag = "PanelVisible", Min = 0, Max = 1000, DefaultMin = 0, DefaultMax = 500 })
+local Appearance = Panel:Section({ Name = "Appearance" })
+Appearance:Toggle({ Style = "Switch", Name = "Background", Flag = "PanelBackground", Default = true })
+Appearance:Colorpicker({ Name = "Accent", Flag = "PanelAccent", Default = Color3.fromRGB(130, 130, 255) })
+Appearance:Textbox({ Name = "Label", Flag = "PanelLabel", Placeholder = "Item name" })
+Appearance:Button({ Name = "Reset panel", Callback = function()
+	Library:Notification({ Name = "Panel", Description = "Example only, nothing to reset.", Duration = 3 })
+end })
 
 LeftGroup:Button({
 	Name = "Button",
@@ -209,7 +222,82 @@ Extra1:Toggle({ Name = "Tab1 Toggle", Flag = "Tab1Toggle" })
 local Extra2 = MainPage:Section({ Name = "Tab 2", Side = "Right" })
 Extra2:Toggle({ Name = "Tab2 Toggle", Flag = "Tab2Toggle" })
 
-local TestPage = Tabs.Main:SubSection({ Name = "Test" })
+local function sectionOf(page, name, side)
+	return page:Section({ Name = name, Side = side })
+end
+
+local Movement = MainPage:Page({ Name = "Movement", Icon = "footprints" })
+local Walking = sectionOf(Movement, "Walking", "Left")
+local WalkExtra = Walking:Toggle({ Style = "Switch", Name = "Custom walk speed", Flag = "WalkEnabled" }):Extra()
+WalkExtra:Dropdown({ Style = "Inline", Name = "Method", Flag = "WalkMethod", Options = { "Humanoid", "Velocity" }, Default = "Humanoid" })
+WalkExtra:Slider({ Name = "Smoothing", Flag = "WalkSmoothing", Min = 0, Max = 1, Float = 0.05, Default = 0.2 })
+WalkExtra:Toggle({ Style = "Switch", Name = "Keep after respawn", Flag = "WalkRespawn" })
+Walking:Slider({ Name = "Walk speed", Flag = "WalkSpeed", Min = 16, Max = 100, Default = 16 })
+Walking:Toggle({ Style = "Switch", Name = "Sprint", Flag = "Sprint" }):Keybind({ Default = Enum.KeyCode.LeftShift, Mode = "Hold" })
+local Jumping = sectionOf(Movement, "Jumping", "Right")
+local JumpExtra = Jumping:Toggle({ Style = "Switch", Name = "Infinite jump", Flag = "InfiniteJump" }):Extra()
+JumpExtra:Slider({ Name = "Cooldown", Flag = "JumpCooldown", Min = 0, Max = 1, Float = 0.05, Default = 0.2, Suffix = "s" })
+JumpExtra:Toggle({ Style = "Switch", Name = "Only while holding", Flag = "JumpHold" })
+Jumping:Slider({ Name = "Jump power", Flag = "JumpPower", Min = 50, Max = 200, Default = 50 })
+Jumping:Dropdown({ Style = "Inline", Name = "Jump style", Flag = "JumpStyle", Options = { "Normal", "Long", "High" }, Default = "Normal" })
+
+local Visuals = MainPage:Page({ Name = "Visuals", Icon = "eye" })
+local PlayerVisuals = sectionOf(Visuals, "Players", "Left")
+local Boxes = PlayerVisuals:Toggle({ Style = "Switch", Name = "Boxes", Flag = "Boxes" }):Extra()
+Boxes:Dropdown({ Style = "Inline", Name = "Box style", Flag = "BoxStyle", Options = { "Full", "Corner", "3D" }, Default = "Full" })
+Boxes:Slider({ Name = "Thickness", Flag = "BoxThickness", Min = 1, Max = 5, Default = 1, Suffix = "px" })
+Boxes:Toggle({ Style = "Switch", Name = "Filled", Flag = "BoxFilled" })
+Boxes:Colorpicker({ Name = "Box color", Flag = "BoxColor", Default = Color3.fromRGB(255, 80, 80) })
+Boxes:Colorpicker({ Name = "Fill color", Flag = "BoxFillColor", Default = Color3.fromRGB(255, 80, 80), Alpha = 0.7 })
+local Names = PlayerVisuals:Toggle({ Style = "Switch", Name = "Names", Flag = "Names" }):Extra()
+Names:Slider({ Name = "Text size", Flag = "NameSize", Min = 10, Max = 24, Default = 13 })
+Names:Toggle({ Style = "Switch", Name = "Show distance", Flag = "NameDistance" })
+Names:Colorpicker({ Name = "Text color", Flag = "NameColor", Default = Color3.new(1, 1, 1) })
+local Health = PlayerVisuals:Toggle({ Style = "Switch", Name = "Health bar", Flag = "HealthBar" }):Extra()
+Health:Dropdown({ Style = "Inline", Name = "Position", Flag = "HealthPosition", Options = { "Left", "Right", "Bottom" }, Default = "Left" })
+Health:Colorpicker({ Name = "High", Flag = "HealthHigh", Default = Color3.fromRGB(80, 255, 120) })
+Health:Colorpicker({ Name = "Low", Flag = "HealthLow", Default = Color3.fromRGB(255, 80, 80) })
+PlayerVisuals:Slider({ Name = "Max distance", Flag = "MaxDistance", Min = 100, Max = 5000, Default = 1000 })
+local PreviewSection = sectionOf(Visuals, "Preview", "Right")
+PreviewSection:Preview({ Height = 300 })
+local Chams = sectionOf(Visuals, "Chams", "Right")
+Chams:Toggle({ Style = "Switch", Name = "Enabled", Flag = "Chams" })
+Chams:Colorpicker({ Name = "Visible", Flag = "ChamsVisible", Default = Color3.fromRGB(80, 255, 120) })
+Chams:Colorpicker({ Name = "Hidden", Flag = "ChamsHidden", Default = Color3.fromRGB(160, 100, 255), Alpha = 0.5 })
+
+local Camera = MainPage:Page({ Name = "Camera", Icon = "camera" })
+local View = sectionOf(Camera, "View", "Left")
+View:Slider({ Name = "Field of view", Flag = "FieldOfView", Min = 40, Max = 120, Default = 70 })
+View:Toggle({ Style = "Switch", Name = "Third person", Flag = "ThirdPerson" }):Keybind({ Default = Enum.KeyCode.V, Mode = "Toggle" })
+View:RangeSlider({ Name = "Zoom range", Flag = "ZoomRange", Min = 0, Max = 128, DefaultMin = 8, DefaultMax = 64 })
+local Freecam = sectionOf(Camera, "Freecam", "Right")
+Freecam:Toggle({ Style = "Switch", Name = "Freecam", Flag = "Freecam" })
+Freecam:Slider({ Name = "Speed", Flag = "FreecamSpeed", Min = 0.1, Max = 5, Float = 0.1, Default = 1 })
+
+local World = MainPage:Page({ Name = "World", Icon = "globe" })
+local Lighting = sectionOf(World, "Lighting", "Left")
+Lighting:Toggle({ Style = "Switch", Name = "Full bright", Flag = "FullBright" })
+Lighting:Slider({ Name = "Time of day", Flag = "TimeOfDay", Min = 0, Max = 24, Float = 0.5, Default = 14, Suffix = "h" })
+Lighting:Colorpicker({ Name = "Ambient", Flag = "Ambient", Default = Color3.fromRGB(128, 128, 128) })
+local Effects = sectionOf(World, "Effects", "Right")
+Effects:Toggle({ Style = "Switch", Name = "Remove fog", Flag = "RemoveFog" })
+Effects:Dropdown({ Name = "Hidden effects", Flag = "HiddenEffects", Options = { "Blur", "Bloom", "Sun rays" }, Multi = true, Default = {} })
+
+local PlayerPage = MainPage:Page({ Name = "Players", Icon = "users" })
+local Selection = sectionOf(PlayerPage, "Selection", "Left")
+Selection:Textbox({ Name = "Search", Flag = "PlayerSearch", Placeholder = "Player name" })
+Selection:Dropdown({ Name = "Priority", Flag = "Priority", Options = { "Friendly", "Neutral", "Enemy" }, Default = "Neutral" })
+Selection:Dropdown({ Style = "Inline", Name = "Hitbox style", Flag = "HitboxStyle", Options = { "Static", "Dynamic", "Off" }, Default = "Static" })
+local Actions = sectionOf(PlayerPage, "Actions", "Right")
+Actions:Button({
+	Name = "Show player count",
+	Callback = function()
+		Library:Notification({ Name = "Players", Description = #Players:GetPlayers() .. " in this server", Duration = 4 })
+	end,
+})
+Actions:Paragraph({ Title = "Note", Content = "Example controls only, nothing is changed in game." })
+
+local TestPage = Tabs.Main:SubSection({ Name = "Test", Icon = "shield" })
 
 local Pickers = TestPage:Section({ Name = "Color pickers", Side = "Left" })
 Pickers:Colorpicker({ Name = "Opaque", Flag = "TestOpaque", Default = Color3.fromRGB(255, 80, 80) })
