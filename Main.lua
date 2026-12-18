@@ -1327,8 +1327,7 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 				local size = frame.Instance.Size
 
 				popup.OpenSize = size
-				popup.PageHidden = false
-				frame:CancelFade()
+
 				popup.Side = nil
 				openedAt = os.clock()
 				frame.Instance.Visible = true
@@ -1555,6 +1554,8 @@ local function createBackHeader(parent, title, zIndex, onBack)
 
 	return header
 end
+
+local buildTabbox
 
 local function createOptionList(getAnchor, zIndex, getOutsideAnchor)
 	local layer = zIndex or 40
@@ -2485,6 +2486,7 @@ local function registerSearch(section, kind, label, element)
 			SectionName = section.NameText,
 			SubSection = section.SubSection,
 			Page = section.PageRef,
+			Reveal = section.Reveal,
 			Kind = kind,
 			Ref = element
 		})
@@ -5370,6 +5372,340 @@ for _, kind in { "Toggle", "Slider", "RangeSlider", "Dropdown", "Textbox", "Butt
 	end
 end
 
+buildTabbox = function(box, options, context)
+	local card = box.Frame
+	local subSection = context.SubSection
+	local tabs = {}
+	local activeTab
+	local token = 0
+	local relayouting = false
+
+	box.MaxHeight = options.MaxHeight
+
+	local bar = createFrame({
+		Parent = card.Instance,
+		Transparency = 1,
+		Size = UDim2.new(1, 0, 0, 34),
+		Z = card.Instance.ZIndex + 1
+	})
+	local barZ = bar.Instance.ZIndex
+
+	bar.Instance.BackgroundTransparency = 1
+	createFrame({
+		Parent = bar.Instance,
+		Pos = UDim2.fromOffset(15, 33),
+		Size = UDim2.new(1, -30, 0, 1),
+		Color = "Line",
+		Z = barZ
+	})
+
+	local underline = createFrame({
+		Parent = bar.Instance,
+		Pos = UDim2.fromOffset(15, 32),
+		Size = UDim2.fromOffset(0, 2),
+		Color = "Accent",
+		Round = true,
+		Z = barZ + 1
+	})
+
+	local function visibleHeight()
+		if not activeTab then
+			return 0
+		end
+
+		local limit = activeTab.MaxHeight or box.MaxHeight
+
+		return math.min(activeTab.Height, limit or math.huge)
+	end
+
+	local function fitBody(tab)
+		local scroll = tab.Body.Instance
+		local height = tab == activeTab and visibleHeight() or tab.Height
+
+		scroll.Size = UDim2.fromOffset(box.Width, height)
+		scroll.CanvasSize = UDim2.fromOffset(0, tab.Height)
+		scroll.ScrollingEnabled = tab.Height > height
+	end
+
+	local function resize()
+		card.Instance.Size = UDim2.fromOffset(box.Width, box.Height)
+		context.OnResize()
+	end
+
+	local function update()
+		if activeTab then
+			fitBody(activeTab)
+		end
+
+		box.Height = 34 + visibleHeight()
+		resize()
+	end
+
+	local function layoutBar(instant)
+		local width = (box.Width - 30) / math.max(#tabs, 1)
+		local tweenInfo = instant and TweenInfo.new(0) or TweenInfo.new(0.14, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+
+		for index, tab in tabs do
+			local x = math.round(15 + (index - 1) * width)
+			local active = tab == activeTab
+			local color = active and "Text" or "DimText"
+			local iconWidth = tab.Icon and 15 or 0
+			local gap = (tab.Icon and tab.Title) and 6 or 0
+			local textWidth = math.max(0, math.min(tab.TextWidth, width - iconWidth - gap - 8))
+			local start = math.max(0, math.round((width - iconWidth - gap - textWidth) / 2))
+
+			tab.Button.Instance.Position = UDim2.fromOffset(x, 0)
+			tab.Button.Instance.Size = UDim2.fromOffset(math.round(width), 32)
+
+			if tab.Icon then
+				tab.Icon.Instance.Position = UDim2.fromOffset(start, 9)
+				tab.Icon:ChangeItemTheme({
+					ImageColor3 = color
+				})
+				vorelis:Tween({
+					ImageColor3 = vorelis.Theme[color]
+				}, tweenInfo, tab.Icon.Instance)
+			end
+
+			if tab.Title then
+				tab.Title.Instance.Position = UDim2.fromOffset(start + iconWidth + gap, 0)
+				tab.Title.Instance.Size = UDim2.fromOffset(textWidth, 32)
+				tab.Title:ChangeItemTheme({
+					TextColor3 = color
+				})
+				vorelis:Tween({
+					TextColor3 = vorelis.Theme[color]
+				}, tweenInfo, tab.Title.Instance)
+			end
+
+			if active then
+				vorelis:Tween({
+					Position = UDim2.fromOffset(x, 32),
+					Size = UDim2.fromOffset(math.round(width), 2)
+				}, tweenInfo, underline.Instance)
+			end
+		end
+	end
+
+	local function select(tab)
+		if activeTab == tab then
+			return
+		end
+
+		vorelis:CloseAllPopups()
+
+		local from = box.Height
+
+		activeTab.Body.Instance.Visible = false
+		activeTab = tab
+		tab.Body.Instance.Visible = true
+		fitBody(tab)
+		tab.Body:FadeDescendants(true)
+		layoutBar()
+
+		token += 1
+
+		local current = token
+		local began = os.clock()
+		local connection
+
+		local function step()
+			local progress = math.min((os.clock() - began) / 0.16, 1)
+			local goal = 34 + visibleHeight()
+
+			box.Height = math.round(from + (goal - from) * (1 - (1 - progress) ^ 3))
+			resize()
+
+			return progress >= 1
+		end
+
+		card.Instance.ClipsDescendants = true
+		step()
+		connection = vorelis:Connect(RunService.RenderStepped, function()
+			if current ~= token then
+				connection:Disconnect()
+			elseif step() then
+				connection:Disconnect()
+				card.Instance.ClipsDescendants = false
+			end
+		end)
+	end
+
+	box.Relayout = function()
+		if relayouting then
+			return
+		end
+
+		relayouting = true
+
+		for _, tab in tabs do
+			tab.Section.Width = box.Width
+			tab.Section.Relayout()
+			fitBody(tab)
+		end
+
+		update()
+		layoutBar(true)
+		relayouting = false
+	end
+
+	box.SetMaxHeight = function(_, height)
+		box.MaxHeight = height
+		update()
+	end
+
+	box.Tab = function(_, tabOptions)
+		local config = tabOptions or {}
+		local tab = {
+			Height = 8,
+			MaxHeight = config.MaxHeight,
+			TextWidth = config.Name and math.ceil(getTextBounds(config.Name, 13, 300, vorelis.Font).X) + 2 or 0
+		}
+		local section = setmetatable({
+			SubSection = subSection,
+			PageRef = context.PageRef,
+			NameText = config.Name and box.NameText .. " · " .. config.Name or box.NameText,
+			HostPopup = context.HostPopup
+		}, vorelis)
+
+		tab.Section = section
+		tab.Body = createScroll({
+			Parent = card.Instance,
+			Pos = UDim2.fromOffset(0, 34),
+			Size = UDim2.fromOffset(box.Width, 8),
+			Z = card.Instance.ZIndex
+		})
+		tab.Body.Instance.Visible = false
+		tab.Button = createFrame({
+			Parent = bar.Instance,
+			Transparency = 1,
+			Size = UDim2.fromOffset(0, 32),
+			Clips = true,
+			Z = barZ
+		})
+		tab.Button.Instance.BackgroundTransparency = 1
+
+		if config.Icon then
+			tab.Icon = createImage({
+				Parent = tab.Button.Instance,
+				Icon = config.Icon,
+				Size = UDim2.fromOffset(15, 15),
+				Color = "DimText",
+				Z = barZ + 1
+			})
+		end
+
+		if config.Name then
+			tab.Title = createText({
+				Parent = tab.Button.Instance,
+				Text = config.Name,
+				TextSize = 13,
+				Color = "DimText",
+				Truncate = true,
+				Z = barZ + 1
+			})
+		end
+
+		createHitbox(tab.Button.Instance, barZ + 2):Connect("MouseButton1Down", function()
+			select(tab)
+		end)
+		attachRows(section, tab.Body, box.Width, function(height)
+			tab.Height = height
+
+			if activeTab == tab and not relayouting then
+				update()
+			end
+		end)
+		section.Reveal = function()
+			if context.Reveal then
+				context.Reveal()
+			end
+
+			select(tab)
+		end
+		section.SetMaxHeight = function(_, height)
+			tab.MaxHeight = height
+
+			if activeTab == tab then
+				update()
+			end
+		end
+		table.insert(tabs, tab)
+
+		if not activeTab then
+			activeTab = tab
+			tab.Body.Instance.Visible = true
+		end
+
+		update()
+		layoutBar(true)
+
+		return section
+	end
+
+	box.Height = 34
+	resize()
+
+	return box
+end
+
+vorelis.Tabbox = function(self, options)
+	local config = options or {}
+	local row = self:AddRow(42)
+	local entry = self.Rows[#self.Rows]
+	local card = createFrame({
+		Parent = row.Instance,
+		Pos = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(self.Width, 34),
+		Transparency = 1,
+		Z = row.Instance.ZIndex
+	})
+
+	card.Instance.BackgroundTransparency = 1
+
+	local box = {
+		Frame = card,
+		Width = self.Width,
+		Height = 34,
+		NameText = self.NameText
+	}
+	local measuring = false
+
+	buildTabbox(box, config, {
+		Nested = true,
+		SubSection = self.SubSection,
+		PageRef = self.PageRef,
+		HostPopup = self.HostPopup,
+		Reveal = self.Reveal,
+		OnResize = function()
+			if entry.Height == box.Height then
+				return
+			end
+
+			entry.Height = box.Height
+			row.Instance.Size = UDim2.new(1, 0, 0, box.Height)
+
+			if not measuring then
+				self.Relayout()
+			end
+		end
+	})
+	entry.Measure = function()
+		measuring = true
+
+		if box.Width ~= self.Width then
+			box.Width = self.Width
+			box.Relayout()
+		end
+
+		measuring = false
+
+		return box.Height
+	end
+
+	return box
+end
+
 vorelis.UseFallbackIcon = function(_, image, icon)
 	local id = tonumber(icon) or type(icon) == "string" and tonumber(string.match(icon, "^rbxassetid://(%d+)$"))
 	local source = toAssetId(icon)
@@ -6181,6 +6517,10 @@ vorelis.Window = function(self, options)
 
 		if entry.Page then
 			entry.SubSection.SelectPage(entry.Page)
+		end
+
+		if entry.Reveal then
+			entry.Reveal()
 		end
 
 		searchPopup:SetOpen(false)
@@ -8089,8 +8429,23 @@ vorelis.Window = function(self, options)
 				return section
 			end
 
+			local function createTabbox(pageRef, options)
+				local box = createSection(pageRef, options)
+
+				return buildTabbox(box, options or {}, {
+					SubSection = subSection,
+					PageRef = pageRef,
+					OnResize = function()
+						subSection.Relayout()
+					end
+				})
+			end
+
 			subSection.Section = function(self, options)
 				return createSection(nil, options)
+			end
+			subSection.Tabbox = function(self, options)
+				return createTabbox(nil, options)
 			end
 			subSection.Page = function(self, options)
 				local config = options or {}
@@ -8144,6 +8499,9 @@ vorelis.Window = function(self, options)
 				})
 				entry.Section = function(_, sectionOptions)
 					return createSection(entry, sectionOptions)
+				end
+				entry.Tabbox = function(_, tabboxOptions)
+					return createTabbox(entry, tabboxOptions)
 				end
 				createHitbox(entry.Button.Instance, 5):Connect("MouseButton1Down", function()
 					subSection.SelectPage(entry)
