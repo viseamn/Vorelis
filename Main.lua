@@ -1194,7 +1194,7 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 				return
 			end
 
-			if open and popup.Host and not popup.Host.IsOpen and not popup.NoDim then
+			if open and popup.Host and not popup.Host.IsOpen then
 				return
 			end
 
@@ -1756,13 +1756,6 @@ local function createColorPicker(getAnchor, zIndex)
 			Z = layer
 		})
 	}
-	vorelis:Create("UIStroke", {
-		Parent = parts.Frame.Instance,
-		Color = vorelis.Theme.Line,
-		Thickness = 1
-	}):AddToTheme({
-		Color = "Line"
-	})
 
 	local function createMarker(parent, diameter, markerZ)
 		local marker = createFrame({
@@ -2266,8 +2259,6 @@ local function attachRows(section, container, width, onResize)
 	section.Dividers = {}
 	section.NextY = 4
 	section.Height = 8
-	section.RowCount = 0
-	section.PrevNoDivider = false
 	section.Relayout = function()
 		local nextY = 4
 
@@ -2277,54 +2268,37 @@ local function attachRows(section, container, width, onResize)
 				v.Object.Instance.Size = UDim2.new(1, 0, 0, v.Height)
 			end
 
-			v.Y = nextY
-			v.Object.Instance.Position = UDim2.fromOffset(0, nextY)
+			v.Y = nextY - v.TrimTop
+			v.Object.Instance.Position = UDim2.fromOffset(0, v.Y)
 
-			if v.Divider then
-				v.Divider.Instance.Position = UDim2.fromOffset(15, nextY)
-			end
-
-			nextY += v.Height
+			nextY += v.Height - v.TrimTop - v.TrimBottom
 		end
 
 		section.NextY = nextY
 		section.Height = nextY + 4
 		onResize(section.Height)
 	end
-	section.AddRow = function(self, height, noDivider)
+	section.AddRow = function(self, height, trimTop, trimBottom)
+		trimTop = trimTop or 0
+		trimBottom = trimBottom or 0
+
 		local ZIndex = container.Instance.ZIndex
-
-		local divider
-
-		if section.RowCount > 0 and not section.PrevNoDivider then
-			divider = createFrame({
-				Parent = container.Instance,
-				Pos = UDim2.fromOffset(15, section.NextY),
-				Size = UDim2.new(1, -30, 0, 1),
-				Color = "Line",
-				Z = ZIndex + 2
-			})
-
-			table.insert(section.Dividers, divider)
-		end
-
 		local row = createFrame({
 			Parent = container.Instance,
 			Transparency = 1,
-			Pos = UDim2.fromOffset(0, section.NextY),
+			Pos = UDim2.fromOffset(0, section.NextY - trimTop),
 			Size = UDim2.new(1, 0, 0, height),
 			Z = ZIndex + 1
 		})
 
 		table.insert(section.Rows, {
 			Object = row,
-			Y = section.NextY,
+			Y = section.NextY - trimTop,
 			Height = height,
-			Divider = divider
+			TrimTop = trimTop,
+			TrimBottom = trimBottom
 		})
-		section.NextY += height
-		section.RowCount += 1
-		section.PrevNoDivider = noDivider or false
+		section.NextY += height - trimTop - trimBottom
 		section.Height = section.NextY + 4
 		onResize(section.Height)
 
@@ -2407,6 +2381,7 @@ local function createSubPopup(section, row, arrowY, arrowOffset)
 	local subSection = setmetatable({
 		SubSection = nil,
 		NameText = section.NameText,
+		Owner = section,
 		HostPopup = popup,
 		NoSearch = true
 	}, vorelis)
@@ -2704,6 +2679,7 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 		local card = setmetatable({
 			SubSection = nil,
 			NameText = name,
+			Owner = section,
 			HostPopup = nil,
 			NoSearch = true
 		}, vorelis)
@@ -2761,98 +2737,127 @@ local function getKeybindList()
 		Z = 20
 	})
 
-	vorelis:Create("UIStroke", {
-		Parent = listFrame.Instance,
-		Color = vorelis.Theme.Line,
-		Thickness = 1
-	}):AddToTheme({
-		Color = "Line"
-	})
 	createImage({
 		Parent = listFrame.Instance,
-		Icon = "10723433811",
-		Pos = UDim2.fromOffset(16, 13),
-		Size = UDim2.fromOffset(18, 18),
+		Icon = "keyboard",
+		Pos = UDim2.fromOffset(14, 13),
+		Size = UDim2.fromOffset(16, 16),
 		Color = "Accent",
 		Z = 21
 	})
 	createText({
 		Parent = listFrame.Instance,
-		Text = "Keybind list",
-		TextSize = 16,
-		Pos = UDim2.fromOffset(44, 11),
-		Size = UDim2.fromOffset(200, 22),
-		Align = Enum.TextXAlignment.Left,
-		Z = 21
-	})
-
-	createFrame({
-		Parent = listFrame.Instance,
-		Pos = UDim2.fromOffset(14, 43),
-		Size = UDim2.new(1, -28, 0, 1),
-		Color = "Line",
+		Text = "Keybinds",
+		TextSize = 15,
+		Pos = UDim2.fromOffset(38, 10),
+		Size = UDim2.fromOffset(120, 22),
 		Z = 21
 	})
 	keybindListObj.Frame = listFrame
 
+	local groups = {}
+	local moveInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+
 	local function shouldShowList()
-		if isTouchOnly then
-			return false
-		end
-
-		if vorelis.KeybindsHidden then
-			return false
-		end
-
-		return true
+		return not isTouchOnly and not vorelis.KeybindsHidden
 	end
 
-	local function measureWidth()
-		local width = 220
+	local function measure(text, size)
+		return math.ceil(getTextBounds(text, size, 1000, vorelis.Font).X)
+	end
 
-		for _, v in keybindListObj.Rows, nil, nil do
-			if v.ShouldShow then
-				local name = getTextBounds(v.NameLabel.Instance.Text, 14, 600, vorelis.Font).X
-				local mode = getTextBounds(v.ModeLabel.Instance.Text, 12, 200, vorelis.Font).X
-				local key = v.KeyBadge.Instance.Size.X.Offset
-
-				width = math.max(width, math.ceil(name + mode + key) + 76)
+	local function getGroup(name, icon)
+		for _, group in groups do
+			if group.Name == name then
+				return group
 			end
 		end
 
-		return math.min(width, 380)
+		local frame = createFrame({
+			Parent = listFrame.Instance,
+			Visible = false,
+			Transparency = 1,
+			Size = UDim2.new(1, 0, 0, 22),
+			Z = 21
+		})
+
+		createImage({
+			Parent = frame.Instance,
+			Icon = icon,
+			Pos = UDim2.fromOffset(15, 4),
+			Size = UDim2.fromOffset(14, 14),
+			Color = "DimText",
+			Z = 22
+		})
+		createText({
+			Parent = frame.Instance,
+			Text = name,
+			TextSize = 14,
+			Pos = UDim2.fromOffset(38, 0),
+			Size = UDim2.new(1, -48, 1, 0),
+			Truncate = true,
+			Z = 22
+		})
+
+		local group = { Name = name, Frame = frame }
+
+		table.insert(groups, group)
+
+		return group
 	end
 
 	keybindListObj.Reflow = function(self, instant)
-		local rowY = 49
+		local tweenInfo = instant and TweenInfo.new(0) or moveInfo
+		local rowY = 38
+		local width = 180
 		local hasRows = false
 
-		for _, v in keybindListObj.Rows, nil, nil do
-			if v.ShouldShow then
-				hasRows = true
-				v.Frame.Instance.Visible = true
-				vorelis:Tween({
-					Position = UDim2.fromOffset(6, rowY)
-				}, instant and TweenInfo.new(0) or TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), v.Frame.Instance)
-				rowY += 36
+		local function place(object, y)
+			vorelis:Tween({
+				Position = UDim2.fromOffset(0, y)
+			}, tweenInfo, object)
+		end
+
+		for _, group in groups do
+			local shown = false
+
+			for _, v in keybindListObj.Rows do
+				if v.Group == group and v.ShouldShow then
+					if not shown then
+						shown = true
+						place(group.Frame.Instance, rowY)
+						rowY += 27
+					end
+
+					hasRows = true
+					width = math.max(width, v.Width)
+					v.Frame.Instance.Visible = true
+					place(v.Frame.Instance, rowY)
+					rowY += 24
+				end
+			end
+
+			group.Frame.Instance.Visible = shown
+
+			if shown then
+				rowY += 6
 			end
 		end
 
-		local listHeight = rowY + 4
 		local visible = hasRows and shouldShowList()
-		local listWidth = measureWidth()
+		local size = UDim2.fromOffset(math.min(width, 380), rowY + 4)
+
+		if visible then
+			listFrame.Instance.Visible = true
+		end
 
 		if instant then
-			listFrame.Instance.Size = UDim2.fromOffset(listWidth, listHeight)
+			listFrame.Instance.Size = size
 			listFrame.Instance.Visible = visible
 		else
-			if visible then
-				listFrame.Instance.Visible = true
-			end
-
 			vorelis:Tween({
-				Size = UDim2.fromOffset(listWidth, listHeight)
-			}, TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), listFrame.Instance)
+				Size = size
+			}, moveInfo, listFrame.Instance)
 
 			if not visible then
 				task.delay(0.28, function()
@@ -2876,103 +2881,85 @@ local function getKeybindList()
 	keybindListObj.AddRow = function(self, keybind)
 		local entry = {
 			ShouldShow = false,
+			Width = 180,
+			Group = getGroup(keybind.GroupName, keybind.GroupIcon),
 			Frame = createFrame({
 				Parent = listFrame.Instance,
 				Visible = false,
-				Pos = UDim2.fromOffset(6, 49),
-				Size = UDim2.new(1, -12, 0, 34),
-				Color = "ElementAlt",
-				Round = 8,
+				Transparency = 1,
+				Size = UDim2.new(1, 0, 0, 22),
 				Z = 21
 			})
 		}
 
-		entry.Frame.Instance.BackgroundTransparency = 1
-		vorelis:StampResting(entry.Frame.Instance, "BackgroundTransparency", 1)
-		local dot = createFrame({
-			Parent = entry.Frame.Instance,
-			Anchor = Vector2.new(0, 0.5),
-			Pos = UDim2.new(0, 10, 0.5, 0),
-			Size = UDim2.fromOffset(6, 6),
-			Color = "DimText",
-			Round = true,
-			Z = 22
-		})
+		local function createPart(color)
+			return createText({
+				Parent = entry.Frame.Instance,
+				Text = "",
+				TextSize = 13,
+				Size = UDim2.new(0, 0, 1, 0),
+				Color = color,
+				Z = 22
+			})
+		end
 
-		entry.NameLabel = createText({
-			Parent = entry.Frame.Instance,
-			Text = "",
-			TextSize = 14,
-			Pos = UDim2.fromOffset(24, 0),
-			Size = UDim2.new(1, -120, 1, 0),
-			Truncate = true,
-			Z = 22
-		})
-		entry.ModeLabel = createText({
-			Parent = entry.Frame.Instance,
-			Text = "",
-			TextSize = 12,
-			Pos = UDim2.new(1, -96, 0, 0),
-			Size = UDim2.new(0, 40, 1, 0),
-			Align = Enum.TextXAlignment.Right,
-			Color = "DimText",
-			Z = 22
-		})
+		local pathLabel = createPart("DimText")
+		local nameLabel = createPart("Text")
+		local keyLabel = createPart("Accent")
 
-		local keyBadge = createFrame({
-			Parent = entry.Frame.Instance,
-			Anchor = Vector2.new(1, 0.5),
-			Pos = UDim2.new(1, -6, 0.5, 0),
-			Size = UDim2.fromOffset(28, 22),
-			Color = "Element",
-			Round = 6,
-			Z = 22
-		})
-
-		entry.KeyLabel = createText({
-			Parent = keyBadge.Instance,
-			Text = "",
-			TextSize = 13,
-			Size = UDim2.new(1, 0, 1, 0),
-			Align = Enum.TextXAlignment.Center,
-			Truncate = true,
-			Z = 23
-		})
+		local holding = false
 
 		createHitbox(entry.Frame.Instance, 24):Connect("MouseButton1Down", function()
-			keybind:OpenEditor(entry.Frame.Instance, true)
+			local toggle = keybind.Toggle
+
+			if not toggle then
+				return
+			end
+
+			if keybind.Mode == "Hold" then
+				holding = true
+				toggle:Set(true)
+			else
+				toggle:Set(not toggle.Value)
+			end
 		end)
-		entry.KeyBadge = keyBadge
+		vorelis:Connect(UserInputService.InputEnded, function(input)
+			if holding and input.UserInputType == Enum.UserInputType.MouseButton1 then
+				holding = false
+				keybind.Toggle:Set(false)
+			end
+		end)
 		entry.Update = function()
-			entry.NameLabel.Instance.Text = keybind.Name
-			entry.KeyLabel.Instance.Text = keybind:KeyName()
-			entry.ModeLabel.Instance.Text = keybind.Mode
+			pathLabel.Instance.Text = keybind.GroupPath
+			nameLabel.Instance.Text = keybind.Name
+			keyLabel.Instance.Text = "[" .. keybind:KeyName() .. "]"
 
-			local keyWidth = math.clamp(math.ceil(getTextBounds(entry.KeyLabel.Instance.Text, 13, 200, vorelis.Font).X) + 16, 28, 72)
+			local x = 38
 
-			keyBadge.Instance.Size = UDim2.fromOffset(keyWidth, 22)
-			entry.ModeLabel.Instance.Position = UDim2.new(1, -keyWidth - 54, 0, 0)
-			entry.NameLabel.Instance.Size = UDim2.new(1, -keyWidth - 84, 1, 0)
+			for _, label in { pathLabel, nameLabel, keyLabel } do
+				local size = measure(label.Instance.Text, 13)
 
-			local dotColor = keybind.Toggle and keybind.Toggle.Value and "Accent" or "DimText"
+				label.Instance.Position = UDim2.fromOffset(x, 0)
+				label.Instance.Size = UDim2.new(0, size, 1, 0)
+				x += size > 0 and size + 6 or 0
+			end
 
-			dot:ChangeItemTheme({
-				BackgroundColor3 = dotColor
-			})
-			vorelis:Tween({
-				BackgroundColor3 = vorelis.Theme[dotColor]
-			}, nil, dot.Instance)
+			entry.Width = x + 8
+
+			local active = keybind.Toggle and keybind.Toggle.Value
+
+			for label, color in { [nameLabel] = active and "Text" or "DimText", [keyLabel] = active and "Accent" or "DimText" } do
+				label:ChangeItemTheme({
+					TextColor3 = color
+				})
+				vorelis:Tween({
+					TextColor3 = vorelis.Theme[color]
+				}, nil, label.Instance)
+			end
 
 			if entry.ShouldShow then
 				keybindListObj:Reflow()
 			end
-
-			local stateTransparency = keybind.Toggle and keybind.Toggle.Value and 0 or 1
-
-			vorelis:StampResting(entry.Frame.Instance, "BackgroundTransparency", stateTransparency)
-			vorelis:Tween({
-				BackgroundTransparency = stateTransparency
-			}, nil, entry.Frame.Instance)
 		end
 		entry.SetVisible = function(self, visible)
 			if entry.ShouldShow == visible then
@@ -2984,11 +2971,11 @@ local function getKeybindList()
 			if visible then
 				entry.Frame.Instance.Visible = true
 				entry.Frame:FadeDescendants(true)
-				keybindListObj:Reflow()
 			else
 				entry.Frame:FadeDescendants(false)
-				keybindListObj:Reflow()
 			end
+
+			keybindListObj:Reflow()
 		end
 		table.insert(keybindListObj.Rows, entry)
 		keybindListObj:Reflow(true)
@@ -3078,9 +3065,7 @@ local function createKeybind(section, toggle, row, options, rightOffset)
 		ShowInBinds = config.ShowInBinds ~= false,
 		Listening = false,
 		ListenStamp = 0,
-		Toggle = toggle,
-		FromList = false,
-		AnchorInstance = keybindButton.Instance
+		Toggle = toggle
 	}
 	local editorFrame = createFrame({
 		Parent = vorelis.UnusedHolder.Instance,
@@ -3244,15 +3229,9 @@ local function createKeybind(section, toggle, row, options, rightOffset)
 	local bindsCheckbox = createSwitch(bindsRow.Instance, UDim2.fromOffset(242, 7), 72)
 	local bindsHitbox = createHitbox(bindsRow.Instance, 73)
 	local editor = createPopup(editorFrame, 70, function(offsetX)
-		if not keybind.FromList then
-			return getPositionCentered(row, offsetX, editorFrame.Instance.Size.X.Offset, editorFrame.Instance.Size.Y.Offset)
-		end
-
-		return getPositionRight(function()
-			return keybind.AnchorInstance
-		end, offsetX, editorFrame.Instance.Size.X.Offset, editorFrame.Instance.Size.Y.Offset)
+		return getPositionCentered(row, offsetX, editorFrame.Instance.Size.X.Offset, editorFrame.Instance.Size.Y.Offset)
 	end, function()
-		return keybind.AnchorInstance
+		return keybindButton.Instance
 	end)
 
 	editor.Host = section.HostPopup
@@ -3267,6 +3246,18 @@ local function createKeybind(section, toggle, row, options, rightOffset)
 
 		return keybind.Key.Name
 	end
+
+	local owner = section
+
+	while owner and not owner.SubSection do
+		owner = owner.Owner
+	end
+
+	local ownerTab = owner and owner.SubSection.Tab
+
+	keybind.GroupName = ownerTab and ownerTab.Name or "Other"
+	keybind.GroupIcon = ownerTab and ownerTab.IconName or "box"
+	keybind.GroupPath = ownerTab and (owner.PageRef or owner.SubSection).Name .. "  ›" or ""
 
 	local listEntry = getKeybindList():AddRow(keybind)
 
@@ -3349,12 +3340,6 @@ local function createKeybind(section, toggle, row, options, rightOffset)
 		updateBindsLabel()
 		keybind:Sync()
 	end
-	keybind.OpenEditor = function(self, anchor, fromList)
-		keybind.AnchorInstance = anchor or keybindButton.Instance
-		keybind.FromList = fromList or false
-		editor.NoDim = keybind.FromList
-		editor:SetOpen(true)
-	end
 	keybindButton:Connect("MouseButton1Down", function()
 		if editor.IsOpen then
 			editor:SetOpen(false)
@@ -3362,9 +3347,6 @@ local function createKeybind(section, toggle, row, options, rightOffset)
 			return
 		end
 
-		keybind.AnchorInstance = keybindButton.Instance
-		keybind.FromList = false
-		editor.NoDim = false
 		editor:SetOpen(true)
 	end)
 	keyHitbox:Connect("MouseButton1Down", function()
@@ -3498,7 +3480,7 @@ end
 
 vorelis.Toggle = function(self, options)
 	local config = options or {}
-	local row = self:AddRow(37, config.NoDivider)
+	local row = self:AddRow(37, 2, 2)
 	local ZIndex = row.Instance.ZIndex
 	local isSwitch = config.Style == "Switch"
 	local checkbox = isSwitch and createSwitch(row.Instance, UDim2.new(1, -47, 0, 10), ZIndex + 1) or createCheckbox(row.Instance, UDim2.fromOffset(15, 10), ZIndex + 1)
@@ -3768,7 +3750,7 @@ vorelis.Slider = function(self, options)
 	local Max = config.Max or 100
 	local Float = config.Float or 1
 	local Suffix = config.Suffix or ""
-	local row = self:AddRow(48, config.NoDivider)
+	local row = self:AddRow(48, -3, 2)
 	local ZIndex = row.Instance.ZIndex
 
 	createText({
@@ -3884,7 +3866,7 @@ vorelis.RangeSlider = function(self, options)
 	local Float = config.Float or 1
 	local Suffix = config.Suffix or ""
 	local MinGap = config.MinGap or 0
-	local row = self:AddRow(48, config.NoDivider)
+	local row = self:AddRow(48, -3, 2)
 	local ZIndex = row.Instance.ZIndex
 
 	createText({
@@ -4044,7 +4026,7 @@ vorelis.Dropdown = function(self, options)
 	local Options = config.Options or {}
 	local Multi = config.Multi or config.MultiSelect or false
 	local inline = config.Style == "Inline"
-	local row = self:AddRow(inline and 44 or 64, config.NoDivider)
+	local row = self:AddRow(inline and 44 or 64, inline and -1 or -2, -1)
 	local ZIndex = row.Instance.ZIndex
 
 	local nameLabel = createText({
@@ -4258,7 +4240,7 @@ vorelis.Textbox = function(self, options)
 		Flag = config.Flag
 	} }
 	local hasName = config.Name ~= nil
-	local row = self:AddRow(hasName and 64 or 40, config.NoDivider)
+	local row = self:AddRow(hasName and 64 or 40, hasName and -2 or 0, hasName and -1 or 0)
 	local ZIndex = row.Instance.ZIndex
 	local Width = self.Width
 	local boxY = hasName and 27 or 5
@@ -4352,7 +4334,7 @@ vorelis.Textbox = function(self, options)
 end
 vorelis.Button = function(self, options)
 	local config = options or {}
-	local row = self:AddRow(46, config.NoDivider)
+	local row = self:AddRow(46)
 	local ZIndex = row.Instance.ZIndex
 	local Width = self.Width
 	local box = createFrame({
@@ -4399,7 +4381,7 @@ vorelis.Button = function(self, options)
 end
 vorelis.Colorpicker = function(self, options)
 	local config = options or {}
-	local row = self:AddRow(37, config.NoDivider)
+	local row = self:AddRow(37, 2, 2)
 	local ZIndex = row.Instance.ZIndex
 
 	createText({
@@ -4479,7 +4461,7 @@ end
 vorelis.Preview = function(self, options)
 	local config = options or {}
 	local height = config.Height or 300
-	local row = self:AddRow(height, config.NoDivider)
+	local row = self:AddRow(height)
 	local ZIndex = row.Instance.ZIndex
 	local section = self
 	local interactive = config.Interactive ~= false
@@ -4807,19 +4789,7 @@ vorelis.Preview = function(self, options)
 
 		for index, v in section.Rows do
 			if v.Object == row then
-				local divider = v.Divider or index == 1 and section.Rows[2] and section.Rows[2].Divider
-
-				if divider then
-					table.remove(section.Dividers, table.find(section.Dividers, divider))
-					divider.Instance:Destroy()
-
-					if not v.Divider then
-						section.Rows[2].Divider = nil
-					end
-				end
-
 				table.remove(section.Rows, index)
-				section.RowCount -= 1
 
 				break
 			end
@@ -4844,12 +4814,26 @@ vorelis.Preview = function(self, options)
 
 	return preview
 end
+vorelis.Divider = function(self)
+	local row = self:AddRow(9)
+	local line = createFrame({
+		Parent = row.Instance,
+		Pos = UDim2.fromOffset(15, 4),
+		Size = UDim2.new(1, -30, 0, 1),
+		Color = "Line",
+		Z = row.Instance.ZIndex + 1
+	})
+
+	table.insert(self.Dividers, line)
+
+	return line
+end
 vorelis.Paragraph = function(self, options)
 	local config = options or {}
 	local Width = self.Width
 	local Content = config.Content or ""
 	local contentSize = Content ~= "" and getTextBounds(Content, 13, Width - 30, vorelis.Font) or Vector2.new(0, 0)
-	local row = self:AddRow(28 + (Content ~= "" and contentSize.Y + 8 or 4), config.NoDivider)
+	local row = self:AddRow(28 + (Content ~= "" and contentSize.Y + 8 or 4), 0, 1)
 	local ZIndex = row.Instance.ZIndex
 	local titleLabel = createText({
 		Parent = row.Instance,
@@ -5259,21 +5243,36 @@ vorelis.Window = function(self, options)
 		window:Resize(width, vorelis.WindowHeight)
 	end
 
-	local grip = createImage({
+	local grip = createFrame({
 		Parent = items.MainFrame.Instance,
-		Icon = "move-diagonal-2",
 		Anchor = Vector2.new(1, 1),
 		Pos = UDim2.new(1, -5, 1, -5),
-		Size = UDim2.fromOffset(12, 12),
-		Color = "DimText",
+		Size = UDim2.fromOffset(11, 11),
+		Transparency = 1,
+		Clips = true,
 		Z = 8
+	})
+	local arc = createFrame({
+		Parent = grip.Instance,
+		Pos = UDim2.fromOffset(-9, -9),
+		Size = UDim2.fromOffset(18, 18),
+		Transparency = 1,
+		Round = true,
+		Z = 8
+	})
+
+	vorelis:Create("UIStroke", {
+		Parent = arc.Instance,
+		Color = vorelis.Theme.DimText,
+		Thickness = 2
+	}):AddToTheme({
+		Color = "DimText"
 	})
 	local gripHitbox = createHitbox(items.MainFrame.Instance, 9)
 
 	gripHitbox.Instance.AnchorPoint = Vector2.new(1, 1)
 	gripHitbox.Instance.Position = UDim2.new(1, 0, 1, 0)
 	gripHitbox.Instance.Size = UDim2.fromOffset(22, 22)
-	grip.Instance.Active = false
 
 	local resizeStart
 	local resizeTarget
@@ -5588,13 +5587,6 @@ vorelis.Window = function(self, options)
 		})
 
 		addCorner(toggleButton)
-		vorelis:Create("UIStroke", {
-			Parent = toggleButton.Instance,
-			Color = vorelis.Theme.Line,
-			Thickness = 1
-		}):AddToTheme({
-			Color = "Line"
-		})
 		createImage({
 			Parent = toggleButton.Instance,
 			Icon = "menu",
@@ -6968,13 +6960,6 @@ vorelis.Window = function(self, options)
 		})
 
 		bar.Instance.AutomaticSize = Enum.AutomaticSize.X
-		vorelis:Create("UIStroke", {
-			Parent = bar.Instance,
-			Color = vorelis.Theme.Line,
-			Thickness = 1
-		}):AddToTheme({
-			Color = "Line"
-		})
 		vorelis:Create("UIPadding", {
 			Parent = bar.Instance,
 			PaddingLeft = UDim.new(0, 12),
@@ -7094,8 +7079,8 @@ vorelis.Window = function(self, options)
 			frameCount += 1
 		end)
 		vorelis:Thread(function()
-			while task.wait(0.5) do
-				showFps(tostring(frameCount * 2) .. " fps", frameCount * 2)
+			while task.wait(1) do
+				showFps(tostring(frameCount) .. " fps", frameCount)
 				frameCount = 0
 
 				local ping = 0
@@ -7330,6 +7315,7 @@ vorelis.Window = function(self, options)
 		selectedTab.Frame = tabFrame
 		selectedTab.Icon = tabIcon
 		selectedTab.Label = tabLabel
+		selectedTab.IconName = config.Icon or "box"
 		selectedTab.Order = {
 			Object = tabFrame,
 			X = 8,
