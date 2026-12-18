@@ -111,7 +111,80 @@ return function(vorelis)
 		vorelis:LoadConfig(readfile(vorelis:ConfigPath(name)))
 	end
 
+	vorelis.GetAutoload = function()
+		local path = "Vorelis/autoload.txt"
+		local name = isfile(path) and readfile(path) or ""
+
+		if name ~= "" and vorelis:ConfigExists(name) then
+			return name
+		end
+
+		return nil
+	end
+
+	vorelis.SetAutoload = function(_, name)
+		writefile("Vorelis/autoload.txt", name or "")
+	end
+
+	vorelis.LoadAutoload = function()
+		local name = vorelis:GetAutoload()
+
+		if not name then
+			return false
+		end
+
+		local ok = pcall(vorelis.ApplyConfig, vorelis, name)
+
+		vorelis.Silent = false
+
+		if ok then
+			vorelis.SelectedConfig = name
+		end
+
+		return ok, name
+	end
+
+	vorelis.ExportConfig = function(_, name)
+		if not setclipboard or not vorelis:ConfigExists(name) then
+			return false
+		end
+
+		setclipboard(readfile(vorelis:ConfigPath(name)))
+
+		return true
+	end
+
+	vorelis.ImportConfig = function(_, name, json)
+		local ok, data = pcall(HttpService.JSONDecode, HttpService, json)
+
+		if not ok or type(data) ~= "table" or not data.__preset then
+			return nil
+		end
+
+		name = string.gsub(name or "", "[^%w _%-]", "")
+
+		if name == "" then
+			name = "Imported"
+		end
+
+		local unique = name
+		local index = 1
+
+		while vorelis:ConfigExists(unique) do
+			index += 1
+			unique = name .. " " .. index
+		end
+
+		writefile(vorelis:ConfigPath(unique), json)
+
+		return unique
+	end
+
 	vorelis.DeleteConfig = function(_, name)
+		if vorelis:GetAutoload() == name then
+			vorelis:SetAutoload(nil)
+		end
+
 		if vorelis:ConfigExists(name) then
 			delfile(vorelis:ConfigPath(name))
 		end

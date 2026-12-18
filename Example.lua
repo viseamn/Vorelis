@@ -6,12 +6,12 @@ local Players = game:GetService("Players")
 local Teams = game:GetService("Teams")
 
 local Window = Library:Window({ Name = "Vorelis" })
-Window:Watermark()
+local Watermark = Window:Watermark()
+Library.MenuKeybind = Enum.KeyCode.RightShift
 
 local Tabs = {
 	Main = Window:Tab({ Name = "Main", Icon = "user" }),
-	Key = Window:Tab({ Name = "Key System", Icon = "key" }),
-	Settings = Window:Tab({ Name = "UI Settings", Icon = "settings" }),
+	Lab = Window:Tab({ Name = "Playground", Icon = "code" }),
 }
 
 local MainPage = Tabs.Main:SubSection({ Name = "General", Icon = "zap" })
@@ -66,6 +66,12 @@ Appearance:Textbox({ Name = "Label", Flag = "PanelLabel", Placeholder = "Item na
 Appearance:Button({ Name = "Reset panel", Callback = function()
 	Library:Notification({ Name = "Panel", Description = "Example only, nothing to reset.", Duration = 3 })
 end })
+
+local Parent = LeftGroup:Toggle({ Name = "Parent option", Flag = "ParentOption", Tooltip = "Turn on to show the settings below" })
+LeftGroup:Slider({ Name = "Child slider", Flag = "ChildSlider", Min = 0, Max = 100, Default = 50 }):DependsOn(Parent)
+LeftGroup:Dropdown({ Name = "Child mode", Flag = "ChildMode", Options = { "Fast", "Safe" }, Default = "Safe" })
+	:DependsOn(Parent)
+	:Tooltip("Only shown while the parent option is on")
 
 LeftGroup:Button({
 	Name = "Button",
@@ -342,57 +348,120 @@ Inputs:Button({
 	end,
 })
 
-local KeyPage = Tabs.Key:SubSection({ Name = "Key", OneColumn = true })
-local KeyGroup = KeyPage:Section({ Name = "Key: Banana" })
+local function notify(name, description)
+	Library:Notification({ Name = name, Description = description, Duration = 3 })
+end
 
-local receivedKey = ""
-KeyGroup:Textbox({
-	Placeholder = "Enter key",
-	Callback = function(Value)
-		receivedKey = Value
-	end,
-})
-KeyGroup:Button({
-	Name = "Check key",
-	Callback = function()
-		local success = receivedKey == "Banana"
+local LabPage = Tabs.Lab:SubSection({ Name = "Live API", Icon = "zap" })
 
-		Library:Notification({
-			Name = "Expected Key: Banana",
-			Description = "Received Key: " .. receivedKey .. "\nSuccess: " .. tostring(success),
-			Duration = 4,
-		})
-	end,
-})
+local ControlPage = LabPage:Page({ Name = "Control", Icon = "sliders-horizontal" })
 
-local SettingsPage = Tabs.Settings:SubSection({ Name = "Menu" })
-local MenuGroup = SettingsPage:Section({ Name = "Menu", Side = "Left" })
+local Targets = ControlPage:Section({ Name = "Targets", Side = "Left" })
+local TargetToggle = Targets:Toggle({ Style = "Switch", Name = "Target toggle", Flag = "LabToggle" })
+local TargetSlider = Targets:Slider({ Name = "Target slider", Flag = "LabSlider", Min = 0, Max = 100, Default = 25 })
+local TargetRange = Targets:RangeSlider({ Name = "Target range", Flag = "LabRange", Min = 0, Max = 100, DefaultMin = 10, DefaultMax = 40 })
+local TargetDropdown = Targets:Dropdown({ Name = "Target dropdown", Flag = "LabDropdown", Options = { "Alpha", "Beta", "Gamma" }, Default = "Alpha" })
+local TargetInputs = Targets:Textbox({ Name = "Two inputs", Inputs = { { Placeholder = "X", Flag = "LabX" }, { Placeholder = "Y", Flag = "LabY" } } })
 
-local ThemeDropdown = MenuGroup:Dropdown({
-	Name = "Theme",
-	Options = Library.PresetList,
-	Default = "Vorelis",
-	Callback = function(Value)
-		Library:SetPreset(Value)
-	end,
-})
-Library:OnPresetChanged(function(name)
-	ThemeDropdown:Set(name, true)
-end)
+local Drivers = ControlPage:Section({ Name = "Set from code", Side = "Right" })
+Drivers:Button({ Name = "Flip toggle", Callback = function()
+	TargetToggle:Set(not TargetToggle.Value)
+end })
+Drivers:Button({ Name = "Randomize sliders", Callback = function()
+	local low = math.random(0, 50)
 
-MenuGroup:Dropdown({
-	Name = "Menu keybind",
-	Options = { "RightControl", "RightShift", "Insert", "End" },
-	Default = "RightShift",
-	Callback = function(Value)
-		Library.MenuKeybind = Enum.KeyCode[Value]
-	end,
-})
-Library.MenuKeybind = Enum.KeyCode.RightShift
+	TargetSlider:Set(math.random(0, 100))
+	TargetRange:Set(low, low + math.random(5, 50))
+end })
+Drivers:Button({ Name = "Refresh dropdown", Callback = function()
+	local values = {}
 
-MenuGroup:Button({
-	Name = "Unload",
-	Callback = function()
-		Library:Unload()
-	end,
-})
+	for index = 1, math.random(3, 12) do
+		values[index] = "Item " .. index
+	end
+
+	TargetDropdown:Refresh(values)
+	TargetDropdown:Set(values[#values])
+end })
+Drivers:Button({ Name = "Fill inputs", Callback = function()
+	TargetInputs:Set(1, math.random(-500, 500))
+	TargetInputs:Set(2, math.random(-500, 500))
+end })
+Drivers:Button({ Name = "Show flags", Callback = function()
+	local flags = Library.Flags
+
+	notify("Flags", "Toggle " .. tostring(flags.LabToggle) .. ", slider " .. tostring(flags.LabSlider) .. ", dropdown " .. tostring(flags.LabDropdown))
+end })
+
+local DynamicPage = LabPage:Page({ Name = "Dynamic", Icon = "refresh-cw" })
+
+local Texts = DynamicPage:Section({ Name = "Changing text", Side = "Left" })
+local Status = Texts:Paragraph({ Title = "Status", Content = "Press the button below." })
+local clicks = 0
+local Counter
+Counter = Texts:Button({ Name = "Clicked 0 times", Callback = function()
+	clicks += 1
+	Counter:SetText("Clicked " .. clicks .. " times")
+	Status:SetTitle("Status " .. clicks)
+	Status:SetContent("Last click at " .. os.date("%H:%M:%S"))
+end })
+Texts:Button({ Name = "Rename watermark", Callback = function()
+	Watermark:SetName("Vorelis " .. math.random(1, 99))
+end })
+
+local Binds = DynamicPage:Section({ Name = "Keybinds", Side = "Right" })
+local BoundToggle = Binds:Toggle({ Style = "Switch", Name = "Bound toggle", Flag = "LabBound" })
+local Bind = BoundToggle:Keybind({ Default = Enum.KeyCode.B, Mode = "Toggle" })
+Binds:Dropdown({ Style = "Inline", Name = "Mode", Options = { "Toggle", "Hold" }, Default = "Toggle", Callback = function(value)
+	Bind:SetMode(value)
+end })
+Binds:Dropdown({ Style = "Inline", Name = "Key", Options = { "B", "N", "M" }, Default = "B", Callback = function(value)
+	Bind:SetKey(Enum.KeyCode[value])
+end })
+
+local ViewportPage = LabPage:Page({ Name = "Viewport", Icon = "box" })
+
+local Stage = ViewportPage:Section({ Name = "Object", Side = "Left" })
+local block = Instance.new("Part")
+block.Size = Vector3.new(4, 4, 4)
+block.Color = Color3.fromRGB(134, 134, 255)
+block.Material = Enum.Material.SmoothPlastic
+local View3D = Stage:Preview({ Height = 260, Object = block, Clone = true })
+
+local Orbit = ViewportPage:Section({ Name = "Camera", Side = "Right" })
+Orbit:Slider({ Name = "Field of view", Min = 20, Max = 100, Default = 70, Callback = function(value)
+	View3D:SetFieldOfView(value)
+end })
+Orbit:Button({ Name = "Rotate 45", Callback = function()
+	View3D:Rotate(45, 0)
+end })
+Orbit:Button({ Name = "Zoom in", Callback = function()
+	View3D:Zoom(1)
+end })
+Orbit:Button({ Name = "Zoom out", Callback = function()
+	View3D:Zoom(-1)
+end })
+Orbit:Button({ Name = "Refocus", Callback = function()
+	View3D:Focus()
+end })
+Orbit:Toggle({ Style = "Switch", Name = "Drag to rotate", Default = true, Callback = function(value)
+	View3D:SetInteractive(value)
+end })
+
+local Stress = Tabs.Lab:SubSection({ Name = "Stress", Icon = "layers" })
+
+for column, side in { "Left", "Right" } do
+	for group = 1, 2 do
+		local section = Stress:Section({ Name = "Block " .. ((column - 1) * 2 + group), Side = side })
+
+		for index = 1, 6 do
+			section:Toggle({ Name = "Option " .. index, Flag = "Stress" .. column .. group .. index })
+
+			if index == 3 then
+				section:Divider()
+			end
+		end
+	end
+end
+
+Library:LoadAutoload()

@@ -168,6 +168,123 @@ return function(vorelis)
 			DimText = Color3.fromRGB(140, 140, 140),
 			Accent = Color3.fromRGB(220, 220, 220),
 			Ripple = Color3.fromRGB(240, 240, 240)
+		},
+		Black = {
+			Background = Color3.fromRGB(0, 0, 0),
+			Sidebar = Color3.fromRGB(4, 4, 4),
+			Section = Color3.fromRGB(10, 10, 10),
+			Element = Color3.fromRGB(18, 18, 18),
+			ElementAlt = Color3.fromRGB(14, 14, 14),
+			Selected = Color3.fromRGB(14, 14, 14),
+			Line = Color3.fromRGB(26, 26, 26),
+			Text = Color3.fromRGB(255, 255, 255),
+			DimText = Color3.fromRGB(130, 130, 130),
+			Accent = Color3.fromRGB(235, 235, 235),
+			Ripple = Color3.fromRGB(255, 255, 255)
+		},
+		Graphite = {
+			Background = Color3.fromRGB(28, 30, 34),
+			Sidebar = Color3.fromRGB(30, 32, 37),
+			Section = Color3.fromRGB(35, 38, 43),
+			Element = Color3.fromRGB(46, 49, 56),
+			ElementAlt = Color3.fromRGB(41, 44, 50),
+			Selected = Color3.fromRGB(39, 42, 48),
+			Line = Color3.fromRGB(54, 58, 66),
+			Text = Color3.fromRGB(236, 238, 242),
+			DimText = Color3.fromRGB(146, 152, 164),
+			Accent = Color3.fromRGB(122, 162, 247),
+			Ripple = Color3.fromRGB(150, 184, 250)
+		},
+		Obsidian = {
+			Background = Color3.fromRGB(8, 8, 11),
+			Sidebar = Color3.fromRGB(10, 10, 14),
+			Section = Color3.fromRGB(15, 15, 20),
+			Element = Color3.fromRGB(24, 24, 31),
+			ElementAlt = Color3.fromRGB(20, 20, 26),
+			Selected = Color3.fromRGB(19, 19, 25),
+			Line = Color3.fromRGB(32, 32, 42),
+			Text = Color3.fromRGB(240, 240, 248),
+			DimText = Color3.fromRGB(124, 124, 142),
+			Accent = Color3.fromRGB(150, 120, 255),
+			Ripple = Color3.fromRGB(172, 148, 255)
+		},
+		White = {
+			Background = Color3.fromRGB(255, 255, 255),
+			Sidebar = Color3.fromRGB(248, 248, 249),
+			Section = Color3.fromRGB(243, 243, 245),
+			Element = Color3.fromRGB(232, 232, 236),
+			ElementAlt = Color3.fromRGB(237, 237, 240),
+			Selected = Color3.fromRGB(234, 234, 238),
+			Line = Color3.fromRGB(224, 224, 229),
+			Text = Color3.fromRGB(20, 20, 24),
+			DimText = Color3.fromRGB(108, 110, 122),
+			Accent = Color3.fromRGB(24, 24, 28),
+			Ripple = Color3.fromRGB(60, 60, 68)
+		},
+		Snow = {
+			Background = Color3.fromRGB(248, 249, 252),
+			Sidebar = Color3.fromRGB(240, 242, 247),
+			Section = Color3.fromRGB(255, 255, 255),
+			Element = Color3.fromRGB(232, 235, 243),
+			ElementAlt = Color3.fromRGB(238, 240, 246),
+			Selected = Color3.fromRGB(230, 233, 242),
+			Line = Color3.fromRGB(220, 224, 234),
+			Text = Color3.fromRGB(26, 28, 38),
+			DimText = Color3.fromRGB(104, 110, 130),
+			Accent = Color3.fromRGB(84, 92, 230),
+			Ripple = Color3.fromRGB(112, 120, 240)
+		},
+		Paper = {
+			Background = Color3.fromRGB(250, 246, 238),
+			Sidebar = Color3.fromRGB(243, 238, 228),
+			Section = Color3.fromRGB(255, 252, 245),
+			Element = Color3.fromRGB(236, 229, 215),
+			ElementAlt = Color3.fromRGB(242, 236, 224),
+			Selected = Color3.fromRGB(234, 226, 211),
+			Line = Color3.fromRGB(226, 217, 199),
+			Text = Color3.fromRGB(48, 40, 30),
+			DimText = Color3.fromRGB(128, 114, 94),
+			Accent = Color3.fromRGB(180, 96, 32),
+			Ripple = Color3.fromRGB(200, 120, 52)
+		},
+		Mint = {
+			Background = Color3.fromRGB(244, 251, 248),
+			Sidebar = Color3.fromRGB(235, 246, 241),
+			Section = Color3.fromRGB(255, 255, 255),
+			Element = Color3.fromRGB(224, 241, 233),
+			ElementAlt = Color3.fromRGB(232, 245, 239),
+			Selected = Color3.fromRGB(220, 238, 229),
+			Line = Color3.fromRGB(208, 230, 220),
+			Text = Color3.fromRGB(18, 40, 32),
+			DimText = Color3.fromRGB(94, 122, 110),
+			Accent = Color3.fromRGB(12, 138, 96),
+			Ripple = Color3.fromRGB(28, 164, 118)
+		},
+		Blossom = {
+			Background = Color3.fromRGB(253, 246, 249),
+			Sidebar = Color3.fromRGB(248, 237, 242),
+			Section = Color3.fromRGB(255, 255, 255),
+			Element = Color3.fromRGB(246, 228, 236),
+			ElementAlt = Color3.fromRGB(249, 234, 241),
+			Selected = Color3.fromRGB(243, 224, 233),
+			Line = Color3.fromRGB(236, 212, 223),
+			Text = Color3.fromRGB(46, 24, 34),
+			DimText = Color3.fromRGB(134, 102, 116),
+			Accent = Color3.fromRGB(208, 50, 112),
+			Ripple = Color3.fromRGB(226, 80, 138)
+		},
+		Sky = {
+			Background = Color3.fromRGB(244, 249, 254),
+			Sidebar = Color3.fromRGB(234, 243, 252),
+			Section = Color3.fromRGB(255, 255, 255),
+			Element = Color3.fromRGB(223, 236, 250),
+			ElementAlt = Color3.fromRGB(231, 241, 251),
+			Selected = Color3.fromRGB(218, 233, 249),
+			Line = Color3.fromRGB(205, 223, 243),
+			Text = Color3.fromRGB(18, 34, 52),
+			DimText = Color3.fromRGB(96, 116, 140),
+			Accent = Color3.fromRGB(24, 112, 214),
+			Ripple = Color3.fromRGB(52, 138, 232)
 		}
 	}
 	vorelis.PresetList = {
@@ -182,7 +299,16 @@ return function(vorelis)
 		"Arctic",
 		"Midnight",
 		"Lime",
-		"Mono"
+		"Mono",
+		"Black",
+		"Graphite",
+		"Obsidian",
+		"White",
+		"Snow",
+		"Paper",
+		"Mint",
+		"Blossom",
+		"Sky"
 	}
 	vorelis.ThemeKeys = {
 		"Background",
@@ -205,7 +331,10 @@ return function(vorelis)
 		local Theme = vorelis.Theme
 
 		Theme.AccentDark = Theme.Accent:Lerp(Color3.new(0, 0, 0), 0.35)
-		Theme.CheckColor = Color3.new(0, 0, 0)
+		local accent = Theme.Accent
+		local luminance = accent.R * 0.299 + accent.G * 0.587 + accent.B * 0.114
+
+		Theme.CheckColor = luminance > 0.5 and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
 	end
 
 	vorelis:UpdateThemeDerived()

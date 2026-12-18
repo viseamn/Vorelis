@@ -121,6 +121,7 @@ vorelis.Windows = {}
 vorelis.Notifs = {}
 vorelis.TouchButtons = {}
 vorelis.TouchShields = {}
+vorelis.Floating = {}
 vorelis.SearchIndex = {}
 vorelis.Keybinds = {}
 vorelis.MenuKeybind = Enum.KeyCode.RightControl
@@ -137,7 +138,7 @@ if isfolder and not isfolder(vorelis.AssetsFolder) then
 end
 
 vorelis.Animation = {
-	Time = 0.25,
+	Time = 0.18,
 	Style = Enum.EasingStyle.Quart,
 	Direction = Enum.EasingDirection.Out
 }
@@ -438,6 +439,18 @@ local function isPopupUnderMouse()
 	return false
 end
 
+local DragMargin = 40
+
+local function isUnderFloating(frame)
+	for _, floating in vorelis.Floating do
+		if floating ~= frame and floating.Visible and isMouseInside(floating) then
+			return true
+		end
+	end
+
+	return false
+end
+
 vorelis.MakeDraggable = function(self, frame, handle)
 	local dragHandle = handle or frame
 
@@ -455,19 +468,19 @@ vorelis.MakeDraggable = function(self, frame, handle)
 		local parentSize = frame.Parent.AbsoluteSize / screenScale
 		local frameSize = frame.AbsoluteSize / screenScale
 		local AnchorPoint = frame.AnchorPoint
-		local clampedX = math.clamp(dragStartPosition.X + delta.X, frameSize.X * AnchorPoint.X, parentSize.X - frameSize.X * (1 - AnchorPoint.X))
-		local clampedY = math.clamp(targetY, frameSize.Y * AnchorPoint.Y, parentSize.Y - frameSize.Y * (1 - AnchorPoint.Y))
+		local clampedX = math.clamp(dragStartPosition.X + delta.X, DragMargin - frameSize.X * (1 - AnchorPoint.X), parentSize.X - DragMargin + frameSize.X * AnchorPoint.X)
+		local clampedY = math.clamp(targetY, DragMargin - frameSize.Y * (1 - AnchorPoint.Y), parentSize.Y - DragMargin + frameSize.Y * AnchorPoint.Y)
 
 		vorelis:Tween({
 			Position = UDim2.fromOffset(clampedX, clampedY)
-		}, TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), frame)
+		}, TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), frame)
 	end
 
 	vorelis:Connect(dragHandle.InputBegan, function(input)
 		local parentExtent
 
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			if isPopupUnderMouse() then
+			if isPopupUnderMouse() or isUnderFloating(frame) then
 				return
 			end
 
@@ -488,7 +501,7 @@ vorelis.MakeDraggable = function(self, frame, handle)
 				end
 			end)
 		elseif input.UserInputType == Enum.UserInputType.Touch then
-			if isPopupUnderMouse() then
+			if isPopupUnderMouse() or isUnderFloating(frame) then
 				return
 			end
 
@@ -637,19 +650,22 @@ vorelis.PanelDim.ZIndex = 44
 vorelis.PanelDim.Parent = vorelis.UnusedHolder.Instance
 
 local function showDim(dim, parent)
-	vorelis:StampResting(dim, "BackgroundTransparency", 0.6)
+	local background = vorelis.Theme.Background
+	local transparency = background.R + background.G + background.B > 1.5 and 0.84 or 0.6
+
+	vorelis:StampResting(dim, "BackgroundTransparency", transparency)
 	dim.Parent = parent
 	dim.Visible = true
 	vorelis:Tween({
-		BackgroundTransparency = 0.6
-	}, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), dim)
+		BackgroundTransparency = transparency
+	}, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), dim)
 end
 
 local function hideDim(dim)
 	vorelis:StampResting(dim, "BackgroundTransparency", 1)
 	vorelis:Tween({
 		BackgroundTransparency = 1
-	}, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), dim)
+	}, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), dim)
 	task.delay(0.3, function()
 		if vorelis.DimCount == 0 then
 			dim.Visible = false
@@ -783,7 +799,7 @@ local function getFittedScale()
 	end
 
 	for _, window in vorelis.Windows, nil, nil do
-		scale = math.min(scale, ViewportSize.X * 0.98 / getWindowWidth(window), ViewportSize.Y * 0.95 / vorelis.WindowHeight)
+		scale = math.min(scale, ViewportSize.X * 0.9 / getWindowWidth(window), ViewportSize.Y * 0.85 / vorelis.WindowHeight)
 	end
 
 	return math.max(scale, 0.3)
@@ -796,8 +812,9 @@ end
 local function getClampedPosition(frame, center, width, scale)
 	local size = Vector2.new(width, vorelis.WindowHeight) * scale
 	local parentSize = frame.Parent.AbsoluteSize
-	local x = math.clamp(center.X, size.X / 2, math.max(size.X / 2, parentSize.X - size.X / 2))
-	local y = math.clamp(center.Y, size.Y / 2, math.max(size.Y / 2, parentSize.Y - size.Y / 2))
+	local margin = 40 * scale
+	local x = math.clamp(center.X, margin - size.X / 2, parentSize.X - margin + size.X / 2)
+	local y = math.clamp(center.Y, margin - size.Y / 2, parentSize.Y - margin + size.Y / 2)
 
 	return UDim2.fromOffset(x / scale, y / scale)
 end
@@ -832,17 +849,34 @@ vorelis.CloseAllPopups = function()
 		end
 	end
 end
+local function followsWindow(popup)
+	while popup do
+		if popup.Follow then
+			return true
+		end
+
+		popup = popup.Host
+	end
+
+	return false
+end
+
 vorelis.SetUIScale = function(self, scale)
 	local closing = {}
 
 	for popup in vorelis.OpenFrames, nil, nil do
-		table.insert(closing, popup)
+		if not followsWindow(popup) then
+			table.insert(closing, popup)
+		end
 	end
 
 	vorelis.UserScale = scale
-	vorelis:CloseAllPopups()
 
 	for _, popup in closing do
+		if popup.SetOpen then
+			popup:SetOpen(false)
+		end
+
 		if popup.Frame then
 			popup.Frame.Instance.Visible = false
 		end
@@ -851,6 +885,13 @@ vorelis.SetUIScale = function(self, scale)
 	updateScale(true)
 end
 updateScale()
+vorelis:Connect(RunService.RenderStepped, function()
+	for popup in vorelis.OpenFrames, nil, nil do
+		if popup.Reposition and followsWindow(popup) then
+			popup.Reposition()
+		end
+	end
+end)
 vorelis:Connect(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), function()
 	task.wait()
 	updateScale()
@@ -1057,7 +1098,9 @@ local function createCheckbox(parent, position, zIndex)
 		Z = zIndex + 1
 	})
 
-	check.Instance.ImageColor3 = vorelis.Theme.CheckColor
+	check:AddToTheme({
+		ImageColor3 = "CheckColor"
+	})
 
 	local checkbox
 
@@ -1075,7 +1118,7 @@ local function createCheckbox(parent, position, zIndex)
 
 			checkbox.State = state
 
-			local tweenInfo = instant and TweenInfo.new(0) or TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+			local tweenInfo = instant and TweenInfo.new(0) or TweenInfo.new(0.15, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
 			vorelis:StampResting(check.Instance, "ImageTransparency", state and 0 or 1)
 
@@ -1123,7 +1166,40 @@ local function hasOpenChild(popup)
 end
 vorelis.PageScrolls = {}
 
-local panelTween = TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+local panelTween = TweenInfo.new(0.21, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+
+local function hasPageChild(host)
+	for _, v in vorelis.OpenFrames, nil, nil do
+		local parent = v.HidesHost and v.IsOpen and v.Host
+
+		while parent do
+			if parent == host then
+				return true
+			end
+
+			parent = parent.Host
+		end
+	end
+
+	return false
+end
+
+local function refreshHosts(popup)
+	local host = popup.HidesHost and popup.Host
+
+	while host do
+		if host.IsOpen then
+			local hidden = hasPageChild(host)
+
+			if (host.PageHidden or false) ~= hidden then
+				host.PageHidden = hidden
+				host.Frame:FadeDescendants(not hidden)
+			end
+		end
+
+		host = host.Host
+	end
+end
 
 local function updateScrollLock()
 	local locked = next(vorelis.OpenFrames) ~= nil
@@ -1146,7 +1222,7 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 	local groupScale = vorelis:Create("UIScale", {
 		Parent = group
 	}).Instance
-	local popupTween = TweenInfo.new(0.24, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+	local popupTween = TweenInfo.new(0.17, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 
 	local function fitGroup()
 		local size = frame.Instance.Size
@@ -1189,6 +1265,32 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 		IsOpen = false,
 		Host = nil,
 		Frame = frame,
+		Reposition = function()
+			if not popup.IsOpen or popup.Attached or os.clock() - openedAt <= popupTween.Time then
+				return
+			end
+
+			local position = groupPosition(0)
+			local side = popup.Emerge and popup.Emerge()
+
+			if side and popup.Side and side ~= popup.Side then
+				popup.SwitchedAt = os.clock()
+				groupScale.Scale = 0.9
+				vorelis:Tween({
+					Scale = 1
+				}, panelTween, groupScale)
+			end
+
+			popup.Side = side
+
+			local progress = math.min((os.clock() - (popup.SwitchedAt or 0)) / 0.3, 1)
+
+			if side and progress < 1 then
+				position += UDim2.fromOffset(side * 48 * (1 - progress) ^ 3, 0)
+			end
+
+			group.Position = position
+		end,
 		SetOpen = function(self, open)
 			if popup.IsOpen == open then
 				return
@@ -1225,6 +1327,9 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 				local size = frame.Instance.Size
 
 				popup.OpenSize = size
+				popup.PageHidden = false
+				frame:CancelFade()
+				popup.Side = nil
 				openedAt = os.clock()
 				frame.Instance.Visible = true
 
@@ -1247,7 +1352,7 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 
 					if not reopening then
 						group.Position = groupPosition(emerge and 0 or -6)
-						groupScale.Scale = emerge and 0.9 or 1
+						groupScale.Scale = (emerge and 0.9) or (popup.HidesHost and 0.95) or 1
 					end
 
 					group.Parent = vorelis.Holder.Instance
@@ -1271,14 +1376,23 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 					popup.OnToggle(true)
 				end
 
+				local ancestors = {}
+				local host = popup.Host
+
+				while host do
+					ancestors[host] = true
+					host = host.Host
+				end
+
 				for _, v in vorelis.OpenFrames, nil, nil do
-					if v ~= popup and v ~= popup.Host and v.Host ~= popup then
+					if v ~= popup and not ancestors[v] and v.Host ~= popup then
 						v:SetOpen(false)
 					end
 				end
 
 				vorelis.OpenFrames[popup] = popup
 				updateScrollLock()
+				refreshHosts(popup)
 
 				if popup.Host and popup.Host.OnChildState then
 					popup.Host.OnChildState()
@@ -1292,6 +1406,7 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 
 				vorelis.OpenFrames[popup] = nil
 				updateScrollLock()
+				refreshHosts(popup)
 
 				if popup.Host and popup.Host.OnChildState then
 					popup.Host.OnChildState()
@@ -1343,7 +1458,7 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 
 				local closing = vorelis:Tween({
 					Size = UDim2.new(size.X.Scale, size.X.Offset, 0, 0)
-				}, TweenInfo.new(0.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), frame.Instance)
+				}, TweenInfo.new(0.14, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), frame.Instance)
 
 				local watcher
 
@@ -1376,7 +1491,7 @@ local function createPopup(frame, zIndex, getPosition, getAnchor)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			local anchor = getAnchor and getAnchor()
 
-			if popup.IsOpen and not frame:IsMouseOverFrame() and not (not not anchor and isMouseInside(anchor) or hasOpenChild(popup)) then
+			if popup.IsOpen and not frame:IsMouseOverFrame() and not (not not anchor and isMouseInside(anchor) or hasOpenChild(popup)) and not (popup.KeepOver and isMouseInside(popup.KeepOver)) then
 				popup:SetOpen(false)
 			end
 		end
@@ -1412,6 +1527,35 @@ local function getPositionRight(getAnchor, offsetX, width, height)
 
 	return UDim2.fromOffset(x, y)
 end
+local function createBackHeader(parent, title, zIndex, onBack)
+	local header = createFrame({
+		Parent = parent,
+		Transparency = 1,
+		Size = UDim2.new(1, 0, 0, 48),
+		Z = zIndex
+	})
+
+	createImage({
+		Parent = header.Instance,
+		Icon = "115907894584787",
+		Rotation = 90,
+		Pos = UDim2.fromOffset(16, 21),
+		Size = UDim2.fromOffset(11, 8),
+		Color = "DimText",
+		Z = zIndex + 1
+	})
+	createText({
+		Parent = header.Instance,
+		Text = title,
+		Pos = UDim2.fromOffset(34, 0),
+		Size = UDim2.new(1, -48, 1, 0),
+		Z = zIndex + 1
+	}).Instance.FontFace = Font.new(vorelis.Font.Family, Enum.FontWeight.Bold)
+	createHitbox(header.Instance, zIndex + 2):Connect("MouseButton1Down", onBack)
+
+	return header
+end
+
 local function createOptionList(getAnchor, zIndex, getOutsideAnchor)
 	local layer = zIndex or 40
 	local list = {
@@ -1421,7 +1565,7 @@ local function createOptionList(getAnchor, zIndex, getOutsideAnchor)
 			Clips = true,
 			Size = UDim2.fromOffset(140, 0),
 			Color = "Section",
-			Round = 6,
+			Round = 10,
 			Z = layer
 		})
 	}
@@ -1431,6 +1575,7 @@ local function createOptionList(getAnchor, zIndex, getOutsideAnchor)
 		Visible = false,
 		Size = UDim2.new(1, 0, 0, 32),
 		Color = "Section",
+		Round = 10,
 		Z = layer + 5
 	})
 	createImage({
@@ -1657,7 +1802,7 @@ local function createOptionList(getAnchor, zIndex, getOutsideAnchor)
 		filterRows("")
 
 		local FixedWidth = popup.FixedWidth or anchor.AbsoluteSize.X / screenScale
-		local height = #popup.Order == 0 and 34 or math.min(#popup.Order * 30, 150) + 12
+		local height = #popup.Order == 0 and 34 or math.min(#popup.Order * 30, popup.PageHeight and 330 or 150) + 12
 		local color = popup.Attached and "Element" or "Section"
 
 		emptyLabel.Instance.Visible = #popup.Order == 0
@@ -1675,7 +1820,18 @@ local function createOptionList(getAnchor, zIndex, getOutsideAnchor)
 			popup.OnJoin()
 		end
 
-		if hasSearch then
+		if popup.PageHeight then
+			list.Scroll.Instance.CanvasPosition = Vector2.zero
+
+			local top = hasSearch and 80 or 48
+			local pageHeight = math.min(top + height, popup.PageHeight)
+
+			list.SearchContainer.Instance.Visible = hasSearch
+			list.SearchContainer.Instance.Position = UDim2.fromOffset(0, 48)
+			list.Scroll.Instance.Position = UDim2.fromOffset(0, top)
+			list.Scroll.Instance.Size = UDim2.new(1, 0, 1, -top)
+			list.Frame.Instance.Size = UDim2.fromOffset(FixedWidth, pageHeight)
+		elseif hasSearch then
 			list.SearchContainer.Instance.Visible = true
 			list.Scroll.Instance.Position = UDim2.fromOffset(0, 32)
 			list.Scroll.Instance.Size = UDim2.new(1, 0, 1, -32)
@@ -2010,6 +2166,12 @@ local function createColorPicker(getAnchor, zIndex)
 			BackgroundColor3 = vorelis.Theme[enabled and "Accent" or "Element"]
 		}, nil, rainbowChip.Instance)
 		rainbowLabel.Instance.Text = enabled and "Stop" or "Rainbow"
+		rainbowLabel:ChangeItemTheme({
+			TextColor3 = enabled and "CheckColor" or "Text"
+		})
+		vorelis:Tween({
+			TextColor3 = vorelis.Theme[enabled and "CheckColor" or "Text"]
+		}, nil, rainbowLabel.Instance)
 	end
 
 	local function apply(color, alpha, silent)
@@ -2204,7 +2366,7 @@ vorelis.Notification = function(self, options)
 			if not v.Dead then
 				vorelis:Tween({
 					Position = UDim2.new(1, -15, 0, offsetY)
-				}, TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), v.Card.Instance)
+				}, TweenInfo.new(0.21, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), v.Card.Instance)
 				offsetY += v.Height + 6
 			end
 		end
@@ -2231,7 +2393,7 @@ vorelis.Notification = function(self, options)
 		notification.Dead = true
 		vorelis:Tween({
 			Position = UDim2.new(1, -15, 0, card.Instance.Position.Y.Offset - 14)
-		}, TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), card.Instance)
+		}, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), card.Instance)
 		card:FadeDescendants(false)
 		task.delay(0.3, function()
 			local index = table.find(vorelis.Notifs, notification)
@@ -2261,9 +2423,20 @@ local function attachRows(section, container, width, onResize)
 	section.Height = 8
 	section.Relayout = function()
 		local nextY = 4
+		local previous
 
 		for _, v in section.Rows, nil, nil do
-			if v.Measure then
+			if v.Hidden then
+				continue
+			end
+
+			if v.IsButton and previous and previous.IsButton then
+				nextY -= 8
+			end
+
+			previous = v
+
+			if v.Measure and not v.Animating then
 				v.Height = v.Measure()
 				v.Object.Instance.Size = UDim2.new(1, 0, 0, v.Height)
 			end
@@ -2336,6 +2509,104 @@ local function getPositionCentered(row, offset, width, height)
 	local y = math.clamp(center.Y + Y / screenScale - height / 2, 8, math.max(8, screen.Y - height - 8))
 
 	return UDim2.fromOffset(math.round(x), math.round(y) + (offset or 0))
+end
+
+vorelis.Confirm = function(_, options)
+	local window = vorelis.Windows[1]
+	local state = vorelis.ConfirmState
+
+	if not state then
+		local frame = createFrame({
+			Parent = vorelis.UnusedHolder.Instance,
+			Visible = false,
+			Size = UDim2.fromOffset(300, 140),
+			Color = "Section",
+			Round = 10,
+			Z = 100
+		})
+
+		state = {}
+		state.Title = createText({
+			Parent = frame.Instance,
+			Text = "",
+			Pos = UDim2.fromOffset(16, 14),
+			Size = UDim2.fromOffset(268, 18),
+			Truncate = true,
+			Z = 101
+		})
+		state.Title.Instance.FontFace = Font.new(vorelis.Font.Family, Enum.FontWeight.Bold)
+		state.Description = createText({
+			Parent = frame.Instance,
+			Text = "",
+			TextSize = 13,
+			Pos = UDim2.fromOffset(16, 40),
+			Size = UDim2.fromOffset(268, 36),
+			Color = "DimText",
+			Z = 101
+		})
+		state.Description.Instance.TextWrapped = true
+		state.Description.Instance.TextYAlignment = Enum.TextYAlignment.Top
+
+		local function createAction(x, text, color, rawColor)
+			local box = createFrame({
+				Parent = frame.Instance,
+				Pos = UDim2.fromOffset(x, 92),
+				Size = UDim2.fromOffset(130, 32),
+				Color = color,
+				RawColor = rawColor,
+				Round = 7,
+				Z = 101
+			})
+			local label = createText({
+				Parent = box.Instance,
+				Text = text,
+				TextSize = 13,
+				Size = UDim2.new(1, 0, 1, 0),
+				Align = Enum.TextXAlignment.Center,
+				Z = 102
+			})
+
+			return createHitbox(box.Instance, 103), label
+		end
+
+		local cancel = createAction(16, "Cancel", "Element")
+		local accept, acceptLabel = createAction(154, "Confirm", nil, Color3.fromRGB(215, 65, 70))
+
+		acceptLabel.Instance.TextColor3 = Color3.new(1, 1, 1)
+		acceptLabel:ChangeItemTheme({
+			TextColor3 = function()
+				return Color3.new(1, 1, 1)
+			end
+		})
+		state.AcceptLabel = acceptLabel
+		state.Popup = createPopup(frame, 100, function(offsetY)
+			return getPositionCentered(state.Window.Items.MainFrame, offsetY, 300, 140)
+		end, function()
+			return state.Anchor
+		end)
+		state.Popup.Follow = true
+		state.Popup.HidesHost = true
+		cancel:Connect("MouseButton1Down", function()
+			state.Popup:SetOpen(false)
+		end)
+		accept:Connect("MouseButton1Down", function()
+			local callback = state.Callback
+
+			state.Callback = nil
+			state.Popup:SetOpen(false)
+			vorelis:SafeCall(callback)
+		end)
+		vorelis.ConfirmState = state
+	end
+
+	state.Window = window
+	state.Anchor = options.Anchor
+	state.Callback = options.Callback
+	state.Title.Instance.Text = options.Title or "Are you sure?"
+	state.Description.Instance.Text = options.Description or ""
+	state.AcceptLabel.Instance.Text = options.Confirm or "Confirm"
+	state.Popup.Host = options.Host
+	state.Popup:SetOpen(true)
 end
 
 local function createSubPopup(section, row, arrowY, arrowOffset)
@@ -2528,9 +2799,7 @@ local function watchPanelSide(window)
 
 	window.WatchingPanelSide = true
 
-	local main = window.Items.MainFrame.Instance
-
-	vorelis:Connect(main:GetPropertyChangedSignal("AbsolutePosition"), function()
+	vorelis:Connect(RunService.RenderStepped, function()
 		local panel = window.SidePanel
 
 		if not panel then
@@ -2540,9 +2809,26 @@ local function watchPanelSide(window)
 		local side = getPanelSide(window)
 
 		if side ~= panel.Side then
-			vorelis:CloseAllPopups()
+			for popup in vorelis.OpenFrames, nil, nil do
+				if not popup.Follow and not (popup.Host and popup.Host.Follow) then
+					popup:SetOpen(false)
+				end
+			end
+
 			dockSidePanel(panel, side)
-			placeSidePanel(panel.Frame, true)
+
+			local card = panel.Frame.Instance
+			local target = card.Position
+			local scale = card:FindFirstChildOfClass("UIScale")
+
+			card.Position = target - UDim2.fromOffset(side * 48, 0)
+			scale.Scale = 0.9
+			vorelis:Tween({
+				Position = target
+			}, panelTween, card)
+			vorelis:Tween({
+				Scale = 1
+			}, panelTween, scale)
 		end
 	end)
 end
@@ -2664,8 +2950,8 @@ vorelis.AttachSidePanel = function(section, row, gearOffset, options)
 		window.Items.MainFrame.Instance.ClipsDescendants = false
 		clip.Instance.Parent = window.Items.MainFrame.Instance
 		frame.Instance.Visible = true
-		watchPanelSide(window)
-		dockSidePanel(panel, getPanelSide(window))
+			watchPanelSide(window)
+	dockSidePanel(panel, getPanelSide(window))
 		placeSidePanel(frame, true)
 		gearItem:ChangeItemTheme({
 			ImageColor3 = "Accent"
@@ -2734,8 +3020,11 @@ local function getKeybindList()
 		Size = UDim2.fromOffset(270, 52),
 		Color = "Background",
 		Round = 12,
-		Z = 20
+		Z = 220
 	})
+
+	table.insert(vorelis.Floating, listFrame.Instance)
+	local listHandle = createHitbox(listFrame.Instance, 220)
 
 	createImage({
 		Parent = listFrame.Instance,
@@ -2743,7 +3032,7 @@ local function getKeybindList()
 		Pos = UDim2.fromOffset(14, 13),
 		Size = UDim2.fromOffset(16, 16),
 		Color = "Accent",
-		Z = 21
+		Z = 221
 	})
 	createText({
 		Parent = listFrame.Instance,
@@ -2751,12 +3040,12 @@ local function getKeybindList()
 		TextSize = 15,
 		Pos = UDim2.fromOffset(38, 10),
 		Size = UDim2.fromOffset(120, 22),
-		Z = 21
+		Z = 221
 	})
 	keybindListObj.Frame = listFrame
 
 	local groups = {}
-	local moveInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+	local moveInfo = TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
 	local function shouldShowList()
 		return not isTouchOnly and not vorelis.KeybindsHidden
@@ -2778,7 +3067,7 @@ local function getKeybindList()
 			Visible = false,
 			Transparency = 1,
 			Size = UDim2.new(1, 0, 0, 22),
-			Z = 21
+			Z = 221
 		})
 
 		createImage({
@@ -2787,7 +3076,7 @@ local function getKeybindList()
 			Pos = UDim2.fromOffset(15, 4),
 			Size = UDim2.fromOffset(14, 14),
 			Color = "DimText",
-			Z = 22
+			Z = 222
 		})
 		createText({
 			Parent = frame.Instance,
@@ -2796,7 +3085,7 @@ local function getKeybindList()
 			Pos = UDim2.fromOffset(38, 0),
 			Size = UDim2.new(1, -48, 1, 0),
 			Truncate = true,
-			Z = 22
+			Z = 222
 		})
 
 		local group = { Name = name, Frame = frame }
@@ -2888,7 +3177,7 @@ local function getKeybindList()
 				Visible = false,
 				Transparency = 1,
 				Size = UDim2.new(1, 0, 0, 22),
-				Z = 21
+				Z = 221
 			})
 		}
 
@@ -2899,7 +3188,7 @@ local function getKeybindList()
 				TextSize = 13,
 				Size = UDim2.new(0, 0, 1, 0),
 				Color = color,
-				Z = 22
+				Z = 222
 			})
 		end
 
@@ -2909,7 +3198,7 @@ local function getKeybindList()
 
 		local holding = false
 
-		createHitbox(entry.Frame.Instance, 24):Connect("MouseButton1Down", function()
+		createHitbox(entry.Frame.Instance, 224):Connect("MouseButton1Down", function()
 			local toggle = keybind.Toggle
 
 			if not toggle then
@@ -2982,7 +3271,7 @@ local function getKeybindList()
 
 		return entry
 	end
-	vorelis:MakeDraggable(listFrame.Instance)
+	vorelis:MakeDraggable(listFrame.Instance, listHandle.Instance)
 	keybindList = keybindListObj
 	vorelis.KeybindListObj = keybindListObj
 
@@ -3020,7 +3309,7 @@ local function createSwitch(parent, position, zIndex)
 
 			switch.State = state
 
-			local tweenInfo = instant and TweenInfo.new(0) or TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+			local tweenInfo = instant and TweenInfo.new(0) or TweenInfo.new(0.15, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 			local key = state and "Accent" or "Element"
 
 			box:ChangeItemTheme({
@@ -3275,11 +3564,11 @@ local function createKeybind(section, toggle, row, options, rightOffset)
 		if active then
 			label:ChangeItemTheme({
 				TextColor3 = function()
-					return Color3.new(0, 0, 0)
+					return vorelis.Theme.CheckColor
 				end
 			})
 			vorelis:Tween({
-				TextColor3 = Color3.new(0, 0, 0)
+				TextColor3 = vorelis.Theme.CheckColor
 			}, tweenInfo, label.Instance)
 		else
 			label:ChangeItemTheme({
@@ -3497,7 +3786,8 @@ vorelis.Toggle = function(self, options)
 	local toggle = {
 		Value = config.Default or false,
 		Name = config.Name or "Toggle",
-		IsSwitch = isSwitch
+		IsSwitch = isSwitch,
+		Listeners = {}
 	}
 	local extraOffset = isSwitch and 41 or 5
 
@@ -3523,6 +3813,10 @@ vorelis.Toggle = function(self, options)
 		vorelis:Tween({
 			TextColor3 = toggle.Value and vorelis.Theme.Text or vorelis.Theme.DimText
 		}, instant and TweenInfo.new(0) or nil, label.Instance)
+		for _, listener in toggle.Listeners do
+			listener(toggle.Value)
+		end
+
 		vorelis:SafeCall(config.Callback, toggle.Value)
 	end
 	hitbox:Connect("MouseButton1Down", function()
@@ -3617,7 +3911,7 @@ local function createSliderKnob(parent, position, zIndex, hideValue)
 		vorelis:StampResting(bubble.Instance, fadeProperty, visible and 0 or 1)
 		vorelis:StampResting(bubbleLabel.Instance, "TextTransparency", visible and 0 or 1)
 
-		local tweenInfo = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		local tweenInfo = TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 		vorelis:Tween({
 			BackgroundTransparency = visible and 0 or 1
@@ -3635,7 +3929,7 @@ local function createOdometer(label, color)
 	local size = label.Instance.TextSize
 	local height = label.Instance.Size.Y.Offset
 	local zIndex = label.Instance.ZIndex
-	local roll = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local roll = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	local cells = {}
 	local text = ""
 	local lastValue
@@ -4335,6 +4629,10 @@ end
 vorelis.Button = function(self, options)
 	local config = options or {}
 	local row = self:AddRow(46)
+
+	self.Rows[#self.Rows].IsButton = true
+	self.Relayout()
+
 	local ZIndex = row.Instance.ZIndex
 	local Width = self.Width
 	local box = createFrame({
@@ -4883,6 +5181,195 @@ vorelis.Paragraph = function(self, options)
 		end
 	}
 end
+local tooltipStamp = 0
+local tooltipFrame, tooltipLabel
+
+local tooltipShown = false
+
+local function placeTooltip()
+	local scale = vorelis:GetScreenScale()
+	local mouse = UserInputService:GetMouseLocation() / scale
+	local screen = vorelis.Holder.Instance.AbsoluteSize / scale
+	local size = tooltipFrame.Instance.Size
+
+	tooltipFrame.Instance.Position = UDim2.fromOffset(math.min(mouse.X + 12, screen.X - size.X.Offset - 8), math.min(mouse.Y + 18, screen.Y - size.Y.Offset - 8))
+end
+
+local function hideTooltip()
+	tooltipStamp += 1
+
+	if tooltipShown then
+		tooltipShown = false
+		tooltipFrame:FadeDescendants(false)
+	end
+end
+
+local function showTooltip(text)
+	if not tooltipFrame then
+		tooltipFrame = createFrame({
+			Parent = vorelis.Holder.Instance,
+			Visible = false,
+			Color = "ElementAlt",
+			Round = 6,
+			Z = 240
+		})
+		tooltipLabel = createText({
+			Parent = tooltipFrame.Instance,
+			Text = "",
+			TextSize = 12,
+			Wrapped = true,
+			Pos = UDim2.fromOffset(9, 6),
+			Size = UDim2.new(1, -18, 1, -12),
+			Z = 241
+		})
+		vorelis:Connect(RunService.RenderStepped, function()
+			if tooltipShown then
+				placeTooltip()
+			end
+		end)
+	end
+
+	local bounds = getTextBounds(text, 12, 220, vorelis.Font)
+
+	tooltipLabel.Instance.Text = text
+	tooltipFrame.Instance.Size = UDim2.fromOffset(math.ceil(bounds.X) + 20, math.ceil(bounds.Y) + 12)
+	placeTooltip()
+	tooltipShown = true
+	tooltipFrame:FadeDescendants(true)
+end
+
+local function extendElement(section, element, entry)
+	local row = entry.Object.Instance
+	local tooltip
+	local connected = false
+
+	element.Tooltip = function(self, text)
+		tooltip = text
+
+		if connected then
+			return self
+		end
+
+		connected = true
+		vorelis:Connect(row.MouseEnter, function()
+			tooltipStamp += 1
+
+			local stamp = tooltipStamp
+
+			task.delay(0.25, function()
+				local covered = not section.HostPopup and next(vorelis.OpenFrames) ~= nil
+
+				if stamp == tooltipStamp and tooltip and not covered and row.Parent then
+					showTooltip(tooltip)
+				end
+			end)
+		end)
+		vorelis:Connect(row.MouseLeave, hideTooltip)
+		vorelis:Connect(UserInputService.InputBegan, function(input)
+			if input.UserInputType ~= Enum.UserInputType.MouseMovement then
+				hideTooltip()
+			end
+		end)
+
+		return self
+	end
+
+	element.DependsOn = function(self, toggle, expected)
+		local wanted = expected ~= false
+		local token = 0
+		local full, trimTop, trimBottom
+
+		local function finish(hidden)
+			entry.Animating = false
+			entry.Height, entry.TrimTop, entry.TrimBottom = full, trimTop, trimBottom
+			entry.Hidden = hidden
+			row.Size = UDim2.new(1, 0, 0, full)
+			row.ClipsDescendants = false
+			row.Visible = not hidden
+			section.Relayout()
+		end
+
+		local function apply(value, instant)
+			local hidden = value ~= wanted
+
+			if (entry.Target or false) == hidden then
+				return
+			end
+
+			entry.Target = hidden
+			token += 1
+
+			if not entry.Animating then
+				full, trimTop, trimBottom = entry.Height, entry.TrimTop, entry.TrimBottom
+			end
+
+			if instant then
+				finish(hidden)
+
+				return
+			end
+
+			local current = token
+			local start = entry.Animating and entry.Height / full or (hidden and 1 or 0)
+			local goal = hidden and 0 or 1
+			local began = os.clock()
+			local connection
+
+			entry.Animating = true
+			entry.Hidden = false
+			row.ClipsDescendants = true
+			row.Visible = true
+
+			local function step()
+				local progress = math.min((os.clock() - began) / 0.18, 1)
+				local alpha = start + (goal - start) * (1 - (1 - progress) ^ 3)
+
+				entry.Height = math.round(full * alpha)
+				entry.TrimTop = math.round(trimTop * alpha)
+				entry.TrimBottom = math.round(trimBottom * alpha)
+				row.Size = UDim2.new(1, 0, 0, entry.Height)
+				section.Relayout()
+
+				return progress >= 1
+			end
+
+			step()
+			connection = vorelis:Connect(RunService.RenderStepped, function()
+				if current ~= token then
+					connection:Disconnect()
+				elseif step() then
+					connection:Disconnect()
+					finish(hidden)
+				end
+			end)
+		end
+
+		table.insert(toggle.Listeners, apply)
+		apply(toggle.Value, true)
+
+		return self
+	end
+end
+
+for _, kind in { "Toggle", "Slider", "RangeSlider", "Dropdown", "Textbox", "Button", "Colorpicker", "Paragraph" } do
+	local make = vorelis[kind]
+
+	vorelis[kind] = function(self, options, ...)
+		local element = make(self, options, ...)
+		local entry = self.Rows and self.Rows[#self.Rows]
+
+		if type(element) == "table" and entry then
+			extendElement(self, element, entry)
+
+			if options and options.Tooltip then
+				element:Tooltip(options.Tooltip)
+			end
+		end
+
+		return element
+	end
+end
+
 vorelis.UseFallbackIcon = function(_, image, icon)
 	local id = tonumber(icon) or type(icon) == "string" and tonumber(string.match(icon, "^rbxassetid://(%d+)$"))
 	local source = toAssetId(icon)
@@ -4969,6 +5456,7 @@ vorelis.Window = function(self, options)
 	items.HubIcon = createImage({
 		Parent = items.TabsHolder.Instance,
 		Icon = window.Icon,
+		Color = "Text",
 		Pos = UDim2.fromOffset(15, 12),
 		Size = UDim2.fromOffset(26, 26),
 		Transparency = 1,
@@ -5112,7 +5600,7 @@ vorelis.Window = function(self, options)
 		end
 
 		local bar = items.SearchBar.Instance
-		local tweenInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+		local tweenInfo = TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
 		window.SearchFloating = floating
 		window.SearchOffset = floating and 44 or 0
@@ -5160,7 +5648,7 @@ vorelis.Window = function(self, options)
 		window.Collapsed = collapsed
 		window.SidebarWidth = collapsed and vorelis.CollapsedSidebarWidth or vorelis.SidebarWidth
 
-		local tweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+		local tweenInfo = TweenInfo.new(0.14, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
 		if collapsed then
 			items.SearchInput.Instance.Text = ""
@@ -5299,7 +5787,7 @@ vorelis.Window = function(self, options)
 			Min = window.SidebarMode == "Full" and 620 or 430,
 			Current = size,
 			Corner = center - size / 2,
-			Limit = parentSize - (center - size / 2)
+			Limit = parentSize
 		}
 	end)
 	vorelis:Connect(UserInputService.InputChanged, function(input)
@@ -5415,7 +5903,7 @@ vorelis.Window = function(self, options)
 		task.delay(0.05, function()
 			layoutBreadcrumb()
 
-			local tweenInfo = TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+			local tweenInfo = TweenInfo.new(0.21, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
 			items.TabInfo.Instance.Position = UDim2.fromOffset(window.SidebarWidth, 21 + (window.SearchOffset or 0))
 			vorelis:Tween({
@@ -5443,8 +5931,8 @@ vorelis.Window = function(self, options)
 	window.Center = function()
 		items.MainFrame.Instance.Position = UDim2.new(0.5, 0, 0.5, 0)
 	end
-	local openInfo = TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-	local closeInfo = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local openInfo = TweenInfo.new(0.15, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+	local closeInfo = TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	local ghost
 
 	local function createGhost()
@@ -5671,12 +6159,12 @@ vorelis.Window = function(self, options)
 			dimOverlay.Instance.Visible = true
 			vorelis:Tween({
 				BackgroundTransparency = 0.6
-			}, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), dimOverlay.Instance)
+			}, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), dimOverlay.Instance)
 		else
 			vorelis:StampResting(dimOverlay.Instance, "BackgroundTransparency", 1)
 			vorelis:Tween({
 				BackgroundTransparency = 1
-			}, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), dimOverlay.Instance)
+			}, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), dimOverlay.Instance)
 			task.delay(0.28, function()
 				if not hasOpenChild(searchPopup) then
 					dimOverlay.Instance.Visible = false
@@ -6109,7 +6597,7 @@ vorelis.Window = function(self, options)
 
 		vorelis:Tween({
 			Size = UDim2.fromOffset(contentWidth - 30, math.clamp(totalHeight, 40, contentHeight - 28) + 16)
-		}, TweenInfo.new(0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), resultsFrame.Instance)
+		}, TweenInfo.new(0.14, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), resultsFrame.Instance)
 	end
 
 	vorelis:Connect(items.SearchInput.Instance:GetPropertyChangedSignal("Text"), function()
@@ -6131,12 +6619,12 @@ vorelis.Window = function(self, options)
 	local configsFrame = createFrame({
 		Parent = vorelis.UnusedHolder.Instance,
 		Visible = false,
-		Size = UDim2.fromOffset(240, 200),
+		Size = UDim2.fromOffset(300, 392),
 		Color = "Section",
 		Round = 10,
-		Z = 45
+		Z = 57
 	})
-	local configsPopup = createPopup(configsFrame, 45, function()
+	local configsPopup = createPopup(configsFrame, 57, function()
 		return configsAnchor.Position()
 	end, function()
 		return configsAnchor.Row.Instance
@@ -6144,34 +6632,30 @@ vorelis.Window = function(self, options)
 	local configRows = {}
 	local boldFont = Font.new(vorelis.Font.Family, Enum.FontWeight.Bold)
 
-	createText({
-		Parent = configsFrame.Instance,
-		Text = "Configs",
-		Pos = UDim2.fromOffset(14, 10),
-		Size = UDim2.fromOffset(120, 18),
-		Z = 46
-	}).Instance.FontFace = boldFont
+	createBackHeader(configsFrame.Instance, "Configs", 58, function()
+		configsPopup:SetOpen(false)
+	end)
 
 	local countLabel = createText({
 		Parent = configsFrame.Instance,
 		Text = "",
 		TextSize = 12,
-		Pos = UDim2.new(1, -114, 0, 10),
+		Pos = UDim2.new(1, -116, 0, 15),
 		Size = UDim2.fromOffset(100, 18),
 		Align = Enum.TextXAlignment.Right,
 		Color = "DimText",
-		Z = 46
+		Z = 58
 	})
 
 	local function createField(y, iconName, placeholder, width)
 		local box = createFrame({
 			Parent = configsFrame.Instance,
-			Pos = UDim2.fromOffset(10, y),
+			Pos = UDim2.fromOffset(16, y),
 			Size = UDim2.fromOffset(width, 30),
 			Color = "Element",
 			Round = 7,
 			Clips = true,
-			Z = 46
+			Z = 58
 		})
 
 		createImage({
@@ -6180,7 +6664,7 @@ vorelis.Window = function(self, options)
 			Pos = UDim2.fromOffset(9, 8),
 			Size = UDim2.fromOffset(14, 14),
 			Color = "DimText",
-			Z = 47
+			Z = 59
 		})
 
 		return createTextBox({
@@ -6189,19 +6673,24 @@ vorelis.Window = function(self, options)
 			TextSize = 13,
 			Pos = UDim2.fromOffset(30, 0),
 			Size = UDim2.new(1, -36, 1, 0),
-			Z = 47
+			Z = 59
 		})
 	end
 
-	local searchInput = createField(36, "search", "Search configs", 220)
+	local searchInput = createField(48, "search", "Search configs", 268)
 	local configScroll = createScroll({
 		Parent = configsFrame.Instance,
 		AutoCanvas = true,
-		Pos = UDim2.fromOffset(0, 74),
-		Size = UDim2.new(1, 0, 1, -118),
-		Z = 46
+		Pos = UDim2.fromOffset(0, 88),
+		Size = UDim2.new(1, 0, 1, -183),
+		Z = 58
 	})
 
+	vorelis:Create("UIPadding", {
+		Parent = configScroll.Instance,
+		PaddingTop = UDim.new(0, 2),
+		PaddingBottom = UDim.new(0, 2)
+	})
 	vorelis:Create("UIListLayout", {
 		Parent = configScroll.Instance,
 		SortOrder = Enum.SortOrder.LayoutOrder,
@@ -6213,32 +6702,32 @@ vorelis.Window = function(self, options)
 		Parent = configsFrame.Instance,
 		Text = "",
 		TextSize = 13,
-		Pos = UDim2.fromOffset(0, 74),
+		Pos = UDim2.fromOffset(0, 88),
 		Size = UDim2.new(1, 0, 0, 40),
 		Align = Enum.TextXAlignment.Center,
 		Color = "DimText",
-		Z = 46
+		Z = 58
 	})
 
 	createFrame({
 		Parent = configsFrame.Instance,
-		Pos = UDim2.new(0, 10, 1, -44),
-		Size = UDim2.new(1, -20, 0, 1),
+		Pos = UDim2.new(0, 16, 1, -94),
+		Size = UDim2.new(1, -32, 0, 1),
 		Color = "Line",
-		Z = 46
+		Z = 58
 	})
-	local nameInput = createField(0, "plus", "New config name", 148)
+	local nameInput = createField(0, "plus", "New config name", 194)
 
-	nameInput.Instance.Parent.Position = UDim2.new(0, 10, 1, -36)
+	nameInput.Instance.Parent.Position = UDim2.new(0, 16, 1, -44)
 
 	local createButtonBox = createFrame({
 		Parent = configsFrame.Instance,
-		Pos = UDim2.new(1, -76, 1, -36),
+		Pos = UDim2.new(1, -82, 1, -44),
 		Size = UDim2.fromOffset(66, 30),
 		Color = "Accent",
 		Round = 7,
 		Clips = true,
-		Z = 46
+		Z = 58
 	})
 	local createLabelText = createText({
 		Parent = createButtonBox.Instance,
@@ -6246,15 +6735,38 @@ vorelis.Window = function(self, options)
 		TextSize = 13,
 		Size = UDim2.new(1, 0, 1, 0),
 		Align = Enum.TextXAlignment.Center,
-		Z = 47
+		Z = 59
 	})
 
 	createLabelText:ChangeItemTheme({
 		TextColor3 = function()
-			return Color3.new(0, 0, 0)
+			return vorelis.Theme.CheckColor
 		end
 	})
-	createLabelText.Instance.TextColor3 = Color3.new(0, 0, 0)
+	createLabelText.Instance.TextColor3 = vorelis.Theme.CheckColor
+
+	local importInput = createField(0, "clipboard", "Paste config to import", 194)
+
+	importInput.Instance.Parent.Position = UDim2.new(0, 16, 1, -82)
+
+	local importButtonBox = createFrame({
+		Parent = configsFrame.Instance,
+		Pos = UDim2.new(1, -82, 1, -82),
+		Size = UDim2.fromOffset(66, 30),
+		Color = "Element",
+		Round = 7,
+		Clips = true,
+		Z = 58
+	})
+
+	createText({
+		Parent = importButtonBox.Instance,
+		Text = "Import",
+		TextSize = 13,
+		Size = UDim2.new(1, 0, 1, 0),
+		Align = Enum.TextXAlignment.Center,
+		Z = 59
+	})
 
 	local function visibleRows()
 		local count = 0
@@ -6270,7 +6782,7 @@ vorelis.Window = function(self, options)
 
 	local function resizeConfigs()
 		local shown = visibleRows()
-		local size = UDim2.fromOffset(240, 118 + math.clamp(shown * 46, 40, 230))
+		local size = UDim2.fromOffset(300, 183 + math.clamp(shown * 54, 48, 209))
 
 		countLabel.Instance.Text = #configRows == 1 and "1 config" or #configRows .. " configs"
 		emptyLabel.Instance.Text = shown > 0 and "" or (#configRows == 0 and "No configs yet" or "No matches")
@@ -6278,7 +6790,7 @@ vorelis.Window = function(self, options)
 		if configsPopup.IsOpen then
 			vorelis:Tween({
 				Size = size
-			}, TweenInfo.new(0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), configsFrame.Instance)
+			}, TweenInfo.new(0.14, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), configsFrame.Instance)
 		else
 			configsFrame.Instance.Size = size
 		end
@@ -6287,8 +6799,14 @@ vorelis.Window = function(self, options)
 	local function highlightSelected()
 		for _, v in configRows do
 			local selected = v.Name == vorelis.SelectedConfig
+			local auto = v.Name == vorelis:GetAutoload()
+			local autoColor = auto and "Accent" or "DimText"
 
-			v.Status.Instance.Text = selected and "Loaded" or "Click to load"
+			v.AutoIcon:ChangeItemTheme({
+				ImageColor3 = autoColor
+			})
+			v.AutoIcon.Instance.ImageColor3 = vorelis.Theme[autoColor]
+			v.Status.Instance.Text = (selected and "Loaded" or "Click to load") .. (auto and " · Auto" or "")
 			v.Status:ChangeItemTheme({
 				TextColor3 = selected and "Accent" or "DimText"
 			})
@@ -6325,11 +6843,11 @@ vorelis.Window = function(self, options)
 	local function createRowButton(parent, x, iconName, color, onClick)
 		local button = createFrame({
 			Parent = parent,
-			Pos = UDim2.new(1, x, 0, 7),
+			Pos = UDim2.new(1, x, 0, 11),
 			Size = UDim2.fromOffset(26, 26),
 			Color = "Section",
 			Round = 6,
-			Z = 50
+			Z = 62
 		})
 		local icon = createImage({
 			Parent = button.Instance,
@@ -6337,10 +6855,10 @@ vorelis.Window = function(self, options)
 			Pos = UDim2.fromOffset(6, 6),
 			Size = UDim2.fromOffset(14, 14),
 			Color = color,
-			Z = 51
+			Z = 63
 		})
 
-		createHitbox(button.Instance, 52):Connect("MouseButton1Down", onClick)
+		createHitbox(button.Instance, 64):Connect("MouseButton1Down", onClick)
 
 		return icon
 	end
@@ -6348,10 +6866,10 @@ vorelis.Window = function(self, options)
 	local function addConfigRow(configName)
 		local configRow = createFrame({
 			Parent = configScroll.Instance,
-			Size = UDim2.fromOffset(220, 40),
+			Size = UDim2.fromOffset(268, 48),
 			Color = "Element",
 			Round = 8,
-			Z = 47
+			Z = 59
 		})
 		local rowStroke = vorelis:Create("UIStroke", {
 			Parent = configRow.Instance,
@@ -6367,23 +6885,23 @@ vorelis.Window = function(self, options)
 			Parent = configRow.Instance,
 			Text = configName,
 			TextSize = 13,
-			Pos = UDim2.fromOffset(10, 4),
-			Size = UDim2.new(1, -78, 0, 17),
+			Pos = UDim2.fromOffset(12, 7),
+			Size = UDim2.new(1, -140, 0, 17),
 			Truncate = true,
-			Z = 48
+			Z = 60
 		})
 
 		local status = createText({
 			Parent = configRow.Instance,
 			Text = "",
 			TextSize = 11,
-			Pos = UDim2.fromOffset(10, 21),
-			Size = UDim2.new(1, -78, 0, 14),
+			Pos = UDim2.fromOffset(12, 26),
+			Size = UDim2.new(1, -140, 0, 14),
 			Color = "DimText",
-			Z = 48
+			Z = 60
 		})
 
-		createHitbox(configRow.Instance, 49):Connect("MouseButton1Down", function()
+		createHitbox(configRow.Instance, 61):Connect("MouseButton1Down", function()
 			if not vorelis:ConfigExists(configName) then
 				reloadConfigs()
 
@@ -6402,35 +6920,40 @@ vorelis.Window = function(self, options)
 			notify("Saved current values into \"" .. configName .. "\".", "save")
 		end)
 
-		local armed = 0
-		local deleteIcon
+		createRowButton(configRow.Instance, -92, "copy", "DimText", function()
+			local copied = vorelis:ExportConfig(configName)
 
-		deleteIcon = createRowButton(configRow.Instance, -32, "trash-2", "DimText", function()
-			if os.clock() - armed > 3 then
-				armed = os.clock()
+			notify(copied and "Copied \"" .. configName .. "\" to clipboard." or "Clipboard is not available.", copied and "check" or "alert-triangle")
+		end)
 
-				local stamp = armed
+		local autoIcon = createRowButton(configRow.Instance, -122, "zap", "DimText", function()
+			local enable = vorelis:GetAutoload() ~= configName
 
-				deleteIcon.Instance.ImageColor3 = Color3.fromRGB(235, 80, 80)
-				task.delay(3, function()
-					if armed == stamp and deleteIcon.Instance.Parent then
-						deleteIcon.Instance.ImageColor3 = vorelis.Theme.DimText
-					end
-				end)
-				notify("Click the bin again to delete \"" .. configName .. "\".", "trash-2")
+			vorelis:SetAutoload(enable and configName or nil)
+			highlightSelected()
+			notify(enable and "\"" .. configName .. "\" loads on start." or "Auto load turned off.", "zap")
+		end)
 
-				return
-			end
-
-			vorelis:DeleteConfig(configName)
-			notify("Deleted \"" .. configName .. "\".", "trash-2")
-			reloadConfigs()
+		createRowButton(configRow.Instance, -32, "trash-2", "DimText", function()
+			vorelis:Confirm({
+				Title = "Delete config?",
+				Description = "\"" .. configName .. "\" will be removed.",
+				Confirm = "Delete",
+				Host = configsPopup,
+				Anchor = configRow.Instance,
+				Callback = function()
+					vorelis:DeleteConfig(configName)
+					notify("Deleted \"" .. configName .. "\".", "trash-2")
+					reloadConfigs()
+				end
+			})
 		end)
 		table.insert(configRows, {
 			Name = configName,
 			Row = configRow,
 			Stroke = rowStroke,
-			Status = status
+			Status = status,
+			AutoIcon = autoIcon
 		})
 	end
 
@@ -6473,7 +6996,23 @@ vorelis.Window = function(self, options)
 		notify("Created \"" .. configName .. "\".", "plus")
 	end
 
-	createHitbox(createButtonBox.Instance, 48):Connect("MouseButton1Down", createConfig)
+	createHitbox(createButtonBox.Instance, 60):Connect("MouseButton1Down", createConfig)
+	createHitbox(importButtonBox.Instance, 60):Connect("MouseButton1Down", function()
+		ripple(importButtonBox.Instance)
+
+		local imported = vorelis:ImportConfig(nameInput.Instance.Text, importInput.Instance.Text)
+
+		if not imported then
+			notify("That text is not a Vorelis config.", "alert-triangle")
+
+			return
+		end
+
+		importInput.Instance.Text = ""
+		nameInput.Instance.Text = ""
+		reloadConfigs()
+		notify("Imported \"" .. imported .. "\".", "check")
+	end)
 	vorelis:Connect(nameInput.Instance.FocusLost, function(enterPressed)
 		if enterPressed then
 			createConfig()
@@ -6482,103 +7021,52 @@ vorelis.Window = function(self, options)
 	local settingsFrame = createFrame({
 		Parent = vorelis.UnusedHolder.Instance,
 		Visible = false,
-		Size = UDim2.fromOffset(240, 348),
+		Size = UDim2.fromOffset(300, 392),
 		Color = "Section",
 		Round = 10,
 		Z = 45
 	})
-	local settingsFlipped = false
-
-	local function getSettingsSubPlacement(height)
-		local screenScale = vorelis:GetScreenScale()
-		local menu = settingsFrame.Instance
-		local top = (menu.AbsolutePosition.Y + Y) / screenScale
-		local bottom = top + menu.AbsoluteSize.Y / screenScale + 6
-		local above = bottom + height > vorelis.Holder.Instance.AbsoluteSize.Y / screenScale
-
-		if above then
-			bottom = top - 6 - height
-		end
-
-		return UDim2.fromOffset(menu.AbsolutePosition.X / screenScale, bottom), above
+	local function getSettingsSubPlacement(frame)
+		return getPositionCentered(items.MainFrame, 0, 300, frame.Size.Y.Offset)
 	end
 
-	local function createArrowState(arrow, getHeight)
-		return function(open)
-			local rotation = 270
-
-			if open then
-				local _, above = getSettingsSubPlacement(getHeight())
-
-				rotation = above and 180 or 360
-			end
-
-			vorelis:Tween({
-				Rotation = rotation
-			}, nil, arrow.Instance)
-		end
-	end
-	local settingsPopup = createPopup(settingsFrame, 45, function()
-		local screenScale = vorelis:GetScreenScale()
-		local main = items.MainFrame.Instance
-		local gap = vorelis.SidePanelGap
-		local left = main.AbsolutePosition.X / screenScale
-		local panel = window.SidePanel
-		local panelSpace = panel and vorelis.SidePanelWidth * main.AbsoluteSize.X / vorelis.WindowWidth / screenScale or 0
-		local x = left + main.AbsoluteSize.X / screenScale + gap
-
-		if panel and panel.Side == 1 then
-			x += panelSpace
-		end
-
-		local screenWidth = vorelis.Holder.Instance.AbsoluteSize.X / screenScale
-
-		settingsFlipped = x + 240 > screenWidth
-
-		if settingsFlipped then
-			x = left - gap - 240
-
-			if panel and panel.Side == -1 then
-				x -= panelSpace
-			end
-
-			x = math.max(0, x)
-		end
-
-		return UDim2.fromOffset(x, (main.AbsolutePosition.Y + Y) / screenScale)
+	local headerArea = createFrame({
+		Parent = items.MainFrame.Instance,
+		Transparency = 1,
+		Size = UDim2.new(1, 0, 0, 54),
+		Z = 1
+	})
+	local settingsPopup = createPopup(settingsFrame, 45, function(offsetX)
+		return getPositionCentered(items.MainFrame, offsetX, 300, settingsFrame.Instance.Size.Y.Offset)
 	end, function()
 		return items.SettingsButton.Instance
 	end)
 
-	settingsPopup.Emerge = function()
-		return settingsFlipped and 1 or -1
-	end
-
+	settingsPopup.DimsChildren = true
+	settingsPopup.Follow = true
+	settingsPopup.KeepOver = headerArea.Instance
 	local function createGroup(y, rows)
 		return createFrame({
 			Parent = settingsFrame.Instance,
-			Pos = UDim2.fromOffset(10, y),
-			Size = UDim2.fromOffset(220, rows * 34 + 8),
-			Color = "Background",
-			Round = 8,
+			Pos = UDim2.fromOffset(8, y),
+			Size = UDim2.fromOffset(284, rows * 38),
+			Transparency = 1,
 			Z = 46
 		})
 	end
 
-	createFrame({
+	createText({
 		Parent = settingsFrame.Instance,
-		Pos = UDim2.fromOffset(10, 10),
-		Size = UDim2.fromOffset(220, 52),
-		Color = "Background",
-		Round = 8,
-		Z = 46
-	})
-
+		Text = "Settings",
+		Pos = UDim2.fromOffset(16, 14),
+		Size = UDim2.fromOffset(268, 18),
+		Z = 47
+	}).Instance.FontFace = Font.new(vorelis.Font.Family, Enum.FontWeight.Bold)
 	local avatar = vorelis:Create("ImageLabel", {
 		Parent = settingsFrame.Instance,
 		Name = "\0",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(18, 18),
+		Position = UDim2.fromOffset(16, 48),
 		Size = UDim2.fromOffset(35, 35),
 		ZIndex = 47,
 		BorderSizePixel = 0,
@@ -6594,8 +7082,8 @@ vorelis.Window = function(self, options)
 	local displayNameLabel = createText({
 		Parent = settingsFrame.Instance,
 		Text = LocalPlayer.DisplayName,
-		Pos = UDim2.fromOffset(62, 19),
-		Size = UDim2.fromOffset(150, 16),
+		Pos = UDim2.fromOffset(62, 49),
+		Size = UDim2.fromOffset(225, 16),
 		Truncate = true,
 		Z = 47
 	})
@@ -6603,38 +7091,36 @@ vorelis.Window = function(self, options)
 		Parent = settingsFrame.Instance,
 		Text = "@" .. LocalPlayer.Name,
 		TextSize = 12,
-		Pos = UDim2.fromOffset(62, 37),
-		Size = UDim2.fromOffset(150, 14),
+		Pos = UDim2.fromOffset(62, 67),
+		Size = UDim2.fromOffset(225, 14),
 		Color = "DimText",
 		Truncate = true,
 		Z = 47
 	})
-	local function createSectionLabel(text, y)
-		createText({
+	local function createDivider(y)
+		createFrame({
 			Parent = settingsFrame.Instance,
-			Text = text,
-			TextSize = 12,
-			Pos = UDim2.fromOffset(14, y),
-			Size = UDim2.fromOffset(200, 16),
-			Color = "DimText",
+			Pos = UDim2.fromOffset(16, y),
+			Size = UDim2.fromOffset(268, 1),
+			Color = "Line",
 			Z = 46
 		})
 	end
 
-	createSectionLabel("Interface", 70)
+	createDivider(94)
 
-	local interfaceGroup = createGroup(90, 5)
+	local interfaceGroup = createGroup(102, 5)
 
-	createSectionLabel("Data", 276)
+	createDivider(300)
 
-	local dataGroup = createGroup(296, 1)
+	local dataGroup = createGroup(308, 2)
 
 	local function createSettingRow(group, positionY, iconName, label)
 		local settingRow = createFrame({
 			Parent = group.Instance,
 			Transparency = 1,
-			Pos = UDim2.fromOffset(8, positionY),
-			Size = UDim2.fromOffset(204, 34),
+			Pos = UDim2.fromOffset(6, positionY),
+			Size = UDim2.fromOffset(272, 38),
 			Z = 47
 		})
 
@@ -6642,7 +7128,7 @@ vorelis.Window = function(self, options)
 		createImage({
 			Parent = settingRow.Instance,
 			Icon = iconName,
-			Pos = UDim2.fromOffset(2, 10),
+			Pos = UDim2.fromOffset(2, 12),
 			Size = UDim2.fromOffset(14, 14),
 			Color = "DimText",
 			Z = 48
@@ -6652,7 +7138,7 @@ vorelis.Window = function(self, options)
 			Text = label,
 			TextSize = 13,
 			Pos = UDim2.fromOffset(24, 0),
-			Size = UDim2.fromOffset(100, 34),
+			Size = UDim2.fromOffset(100, 38),
 			Z = 48
 		})
 
@@ -6661,7 +7147,7 @@ vorelis.Window = function(self, options)
 			Text = "",
 			TextSize = 12,
 			Pos = UDim2.new(1, -96, 0, 0),
-			Size = UDim2.fromOffset(78, 34),
+			Size = UDim2.fromOffset(78, 38),
 			Align = Enum.TextXAlignment.Right,
 			Color = "DimText",
 			Truncate = true,
@@ -6671,7 +7157,7 @@ vorelis.Window = function(self, options)
 			Parent = settingRow.Instance,
 			Icon = "115907894584787",
 			Rotation = 270,
-			Pos = UDim2.new(1, -12, 0, 13),
+			Pos = UDim2.new(1, -12, 0, 15),
 			Size = UDim2.fromOffset(11, 8),
 			Color = "DimText",
 			Z = 48
@@ -6680,7 +7166,7 @@ vorelis.Window = function(self, options)
 		return settingRow, arrow, value
 	end
 
-	local scaleRow, scaleArrow, scaleValue = createSettingRow(interfaceGroup, 4, "move", "Scale")
+	local scaleRow, scaleArrow, scaleValue = createSettingRow(interfaceGroup, 0, "move", "Scale")
 
 	scaleValue.Instance.Text = "100%"
 	local scaleHitbox = createHitbox(scaleRow.Instance, 48)
@@ -6689,27 +7175,30 @@ vorelis.Window = function(self, options)
 	scaleList = createOptionList(function()
 		return scaleRow.Instance
 	end, 55, function()
-		return (getSettingsSubPlacement(math.min(#scaleList.Order * 30, 150) + 12))
+		return getSettingsSubPlacement(scaleList.Items.Frame.Instance)
 	end)
 
 	scaleList.Host = settingsPopup
-	scaleList.FixedWidth = 240
-	scaleList.OnState = createArrowState(scaleArrow, function()
-		return math.min(#scaleList.Order * 30, 150) + 12
+	scaleList.FixedWidth = 300
+	scaleList.PageHeight = 392
+	scaleList.Follow = true
+	scaleList.HidesHost = true
+	createBackHeader(scaleList.Items.Frame.Instance, "Scale", 60, function()
+		scaleList:SetOpen(false)
 	end)
 
 	local scaleValues = {
-		["50%"] = 0.5,
-		["70%"] = 0.7,
+		["80%"] = 0.8,
 		["100%"] = 1,
+		["110%"] = 1.1,
 		["125%"] = 1.25,
 		["150%"] = 1.5
 	}
 
 	for _, v in {
-		"50%",
-		"70%",
+		"80%",
 		"100%",
+		"110%",
 		"125%",
 		"150%"
 	}, nil, nil do
@@ -6722,6 +7211,7 @@ vorelis.Window = function(self, options)
 		end
 
 		scaleValue.Instance.Text = row.Name
+		scaleList:SetOpen(false)
 		vorelis:SetUIScale(scaleValues[row.Name] or 1)
 	end
 	scaleHitbox:Connect("MouseButton1Down", function()
@@ -6737,13 +7227,16 @@ vorelis.Window = function(self, options)
 	styleList = createOptionList(function()
 		return styleRow.Instance
 	end, 55, function()
-		return (getSettingsSubPlacement(math.min(#styleList.Order * 30, 150) + 12))
+		return getSettingsSubPlacement(styleList.Items.Frame.Instance)
 	end)
 
 	styleList.Host = settingsPopup
-	styleList.FixedWidth = 240
-	styleList.OnState = createArrowState(styleArrow, function()
-		return math.min(#styleList.Order * 30, 150) + 12
+	styleList.FixedWidth = 300
+	styleList.PageHeight = 392
+	styleList.Follow = true
+	styleList.HidesHost = true
+	createBackHeader(styleList.Items.Frame.Instance, "Menu style", 60, function()
+		styleList:SetOpen(false)
 	end)
 
 	for _, v in vorelis.PresetList, nil, nil do
@@ -6763,12 +7256,13 @@ vorelis.Window = function(self, options)
 
 	styleList.OnPick = function(row)
 		vorelis:SetPreset(row.Preset)
+		styleList:SetOpen(false)
 	end
 	styleHitbox:Connect("MouseButton1Down", function()
 		styleList:SetOpen(not styleList.IsOpen)
 	end)
 
-	local menuKeyRow, menuKeyArrow = createSettingRow(interfaceGroup, 72, "keyboard", "Menu keybind")
+	local menuKeyRow, menuKeyArrow = createSettingRow(interfaceGroup, 76, "keyboard", "Menu keybind")
 
 	menuKeyArrow.Instance.Visible = false
 
@@ -6826,24 +7320,26 @@ vorelis.Window = function(self, options)
 		updateMenuKey()
 	end
 
-	local displayRow, displayArrow = createSettingRow(interfaceGroup, 106, "eye", "Display")
+	local displayRow, displayArrow = createSettingRow(interfaceGroup, 114, "eye", "Display")
 	local displayFrame = createFrame({
 		Parent = vorelis.UnusedHolder.Instance,
 		Visible = false,
-		Size = UDim2.fromOffset(240, 130),
+		Size = UDim2.fromOffset(300, 200),
 		Color = "Section",
 		Round = 10,
 		Z = 55
 	})
 	local displayPopup = createPopup(displayFrame, 55, function()
-		return (getSettingsSubPlacement(130))
+		return getSettingsSubPlacement(displayFrame.Instance)
 	end, function()
 		return displayRow.Instance
 	end)
 
 	displayPopup.Host = settingsPopup
-	displayPopup.OnState = createArrowState(displayArrow, function()
-		return 130
+	displayPopup.Follow = true
+	displayPopup.HidesHost = true
+	createBackHeader(displayFrame.Instance, "Display", 56, function()
+		displayPopup:SetOpen(false)
 	end)
 	createHitbox(displayRow.Instance, 48):Connect("MouseButton1Down", function()
 		displayPopup:SetOpen(not displayPopup.IsOpen)
@@ -6853,8 +7349,8 @@ vorelis.Window = function(self, options)
 		local hideRow = createFrame({
 			Parent = displayFrame.Instance,
 			Transparency = 1,
-			Pos = UDim2.fromOffset(10, positionY),
-			Size = UDim2.fromOffset(220, 30),
+			Pos = UDim2.fromOffset(14, positionY * 6 / 5 + 42),
+			Size = UDim2.fromOffset(272, 36),
 			Z = 56
 		})
 
@@ -6862,15 +7358,15 @@ vorelis.Window = function(self, options)
 			Parent = hideRow.Instance,
 			Text = label,
 			Pos = UDim2.fromOffset(2, 0),
-			Size = UDim2.fromOffset(170, 30),
+			Size = UDim2.fromOffset(224, 36),
 			Z = 57
 		})
 
-		local checkbox = createCheckbox(hideRow.Instance, UDim2.new(1, -18, 0, 6), 57)
+		local switch = createSwitch(hideRow.Instance, UDim2.new(1, -32, 0, 9), 57)
 
-		checkbox:SetVisual(value, true)
-		createHitbox(hideRow.Instance, 58):Connect("MouseButton1Down", function()
-			checkbox:SetVisual(onClick())
+		switch:SetVisual(value, true)
+		createHitbox(hideRow.Instance, 60):Connect("MouseButton1Down", function()
+			switch:SetVisual(onClick())
 		end)
 	end
 
@@ -6918,7 +7414,7 @@ vorelis.Window = function(self, options)
 
 		return hidden
 	end)
-	local tabBarRow, tabBarArrow, tabBarValue = createSettingRow(interfaceGroup, 140, "panel-left", "Tab bar")
+	local tabBarRow, tabBarArrow, tabBarValue = createSettingRow(interfaceGroup, 152, "panel-left", "Tab bar")
 	local nextTabBar = { Dynamic = "Full", Full = "Minimal", Minimal = "Dynamic" }
 
 	tabBarValue.Instance.Text = "Dynamic"
@@ -6928,16 +7424,31 @@ vorelis.Window = function(self, options)
 	end)
 	tabBarArrow.Instance.Rotation = 270
 
-	local configsRow, configsArrow = createSettingRow(dataGroup, 4, "folder", "Configs")
+	local configsRow, configsArrow = createSettingRow(dataGroup, 0, "folder", "Configs")
+
+	local unloadRow, unloadArrow = createSettingRow(dataGroup, 38, "log-out", "Unload")
+
+	unloadArrow.Instance.Visible = false
+	createHitbox(unloadRow.Instance, 48):Connect("MouseButton1Down", function()
+		vorelis:Confirm({
+			Title = "Unload Vorelis?",
+			Description = "Active toggles are turned off and the menu closes.",
+			Confirm = "Unload",
+			Host = settingsPopup,
+			Anchor = unloadRow.Instance,
+			Callback = function()
+				vorelis:Unload()
+			end
+		})
+	end)
 
 	configsAnchor.Row = configsRow
 	configsAnchor.Position = function()
-		return (getSettingsSubPlacement(configsFrame.Instance.Size.Y.Offset))
+		return getSettingsSubPlacement(configsFrame.Instance)
 	end
 	configsPopup.Host = settingsPopup
-	configsPopup.OnState = createArrowState(configsArrow, function()
-		return configsFrame.Instance.Size.Y.Offset
-	end)
+	configsPopup.Follow = true
+	configsPopup.HidesHost = true
 	createHitbox(configsRow.Instance, 48):Connect("MouseButton1Down", function()
 		if not configsPopup.IsOpen then
 			reloadConfigs()
@@ -6956,9 +7467,10 @@ vorelis.Window = function(self, options)
 			Size = UDim2.fromOffset(0, isTouchOnly and 28 or 34),
 			Color = "Background",
 			Round = 8,
-			Z = 25
+			Z = 225
 		})
 
+		table.insert(vorelis.Floating, bar.Instance)
 		bar.Instance.AutomaticSize = Enum.AutomaticSize.X
 		vorelis:Create("UIPadding", {
 			Parent = bar.Instance,
@@ -6984,8 +7496,9 @@ vorelis.Window = function(self, options)
 		local barIcon = createImage({
 			Parent = bar.Instance,
 			Icon = window.Icon,
+			Color = "Text",
 			Size = UDim2.fromOffset(24, 24),
-			Z = 26
+			Z = 226
 		})
 
 		barIcon.Instance.LayoutOrder = nextLayoutOrder()
@@ -6997,7 +7510,7 @@ vorelis.Window = function(self, options)
 			Parent = bar.Instance,
 			Text = window.Name,
 			Size = UDim2.new(0, 0, 1, 0),
-			Z = 26
+			Z = 226
 		})
 
 		barTitle.Instance.FontFace = vorelis.TitleFont
@@ -7012,7 +7525,7 @@ vorelis.Window = function(self, options)
 				Parent = bar.Instance,
 				Size = UDim2.fromOffset(1, 14),
 				Color = "Line",
-				Z = 26
+				Z = 226
 			}).Instance.LayoutOrder = nextLayoutOrder()
 		end
 		local function addStat(text)
@@ -7022,7 +7535,7 @@ vorelis.Window = function(self, options)
 				TextSize = 13,
 				Size = UDim2.fromOffset(0, 16),
 				Color = "DimText",
-				Z = 26
+				Z = 226
 			})
 
 			stat.Instance.LayoutOrder = nextLayoutOrder()
@@ -7115,7 +7628,7 @@ vorelis.Window = function(self, options)
 		items.MainFrame.Instance.Visible = true
 		window:LayoutTabs(true)
 
-		local tweenInfo = TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+		local tweenInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
 		vorelis:Tween({
 			BackgroundTransparency = 0
@@ -7132,13 +7645,13 @@ vorelis.Window = function(self, options)
 		vorelis:Tween({
 			Position = UDim2.fromOffset(15, 12),
 			ImageTransparency = 0
-		}, TweenInfo.new(0.4, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), items.HubIcon.Instance)
+		}, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), items.HubIcon.Instance)
 		task.delay(0.06, function()
 			items.HubName.Instance.Position = UDim2.fromOffset(31, 15)
 			vorelis:Tween({
 				Position = UDim2.fromOffset(51, 15),
 				TextTransparency = 0
-			}, TweenInfo.new(0.4, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), items.HubName.Instance)
+			}, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), items.HubName.Instance)
 		end)
 
 		for k, v in window.SidebarOrder, nil, nil do
@@ -7146,7 +7659,7 @@ vorelis.Window = function(self, options)
 				v.Object.Instance.Position = UDim2.fromOffset(v.X - 20, v.Y)
 				vorelis:Tween({
 					Position = UDim2.fromOffset(v.X, v.Y)
-				}, TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), v.Object.Instance)
+				}, TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), v.Object.Instance)
 				v.Object:FadeDescendants(true)
 			end)
 		end
@@ -7186,7 +7699,7 @@ vorelis.Window = function(self, options)
 	})
 
 	window.LayoutTabs = function(self, instant)
-		local tweenInfo = instant and TweenInfo.new(0) or TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+		local tweenInfo = instant and TweenInfo.new(0) or TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 		local y = window.SearchFloating and 50 or 96
 		local trayTop, trayBottom
 
@@ -7481,7 +7994,7 @@ vorelis.Window = function(self, options)
 			local pageBar, pageLine
 
 			local function layoutPages(instant)
-				local tweenInfo = instant and TweenInfo.new(0) or TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+				local tweenInfo = instant and TweenInfo.new(0) or TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 				local offset = 0
 
 				for _, v in pages do
@@ -7723,7 +8236,7 @@ vorelis.Window = function(self, options)
 				page.Instance.Position = UDim2.fromOffset(0, 10)
 				vorelis:Tween({
 					Position = UDim2.fromOffset(0, 0)
-				}, TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), page.Instance)
+				}, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), page.Instance)
 				page:FadeDescendants(true)
 			end
 
@@ -7752,7 +8265,7 @@ vorelis.Window = function(self, options)
 						end
 
 						for _, row in section.Rows, nil, nil do
-							row.Object.Instance.Visible = true
+							row.Object.Instance.Visible = not row.Hidden
 							row.Object.Instance.Position = UDim2.fromOffset(0, row.Y)
 						end
 					end
